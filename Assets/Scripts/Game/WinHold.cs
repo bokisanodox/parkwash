@@ -1,0 +1,169 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// kad je SVE cisto (parking, zid, smece): HOLD FOR THE WIN i odbrojavanje (hold_seconds).
+// ako netko zaprlja prije kraja, odbrojavanje stane i krece ispocetka kad opet ocistis.
+// pobjeda: vatromet, konfeti, fanfara, YOU WIN, +1 pobjeda, ljestvica od nule, pa novi dan
+public class WinHold : MonoBehaviour
+{
+    ParkingGame game;
+    bool holding, celebrating;
+    float holdFrom, winAt, brokeAt = -10f;
+    readonly List<ParticleSystem> fireworks = new List<ParticleSystem>();
+    float nextFirework;
+    GUIStyle big, num, mid;
+
+    class Confetti { public Vector2 p, v; public float rot, spin, w, h; public Color c; }
+    readonly List<Confetti> confetti = new List<Confetti>();
+
+    public void Init(ParkingGame g)
+    {
+        game = g;
+        var cols = new[] { new Color(1f, 0.85f, 0.2f), new Color(1f, 0.35f, 0.7f), new Color(0.3f, 0.9f, 1f), new Color(0.45f, 1f, 0.4f), new Color(1f, 0.45f, 0.2f) };
+        foreach (var c in cols) fireworks.Add(Fx.System("firework", c, Color.Lerp(c, Color.white, 0.5f), 0.55f, 1.6f, 0.35f, 800));
+    }
+
+    void Update()
+    {
+        if (celebrating)
+        {
+            float t = Time.time - winAt;
+            if (t < 5.5f && Time.time > nextFirework)
+            {
+                nextFirework = Time.time + Random.Range(0.25f, 0.5f);
+                Firework();
+            }
+            for (int i = confetti.Count - 1; i >= 0; i--)
+            {
+                var c = confetti[i];
+                c.v.y += 260f * Time.deltaTime;
+                c.v.x += Mathf.Sin(Time.time * 3f + i) * 40f * Time.deltaTime;
+                c.p += c.v * Time.deltaTime;
+                c.rot += c.spin * Time.deltaTime;
+                if (c.p.y > 1150f) confetti.RemoveAt(i);
+            }
+            if (t > 7.5f)
+            {
+                celebrating = false;
+                confetti.Clear();
+                game.DayFill();
+                game.Show("NEW DAY, NEW MUD", 3f);
+            }
+            return;
+        }
+
+        bool clean = game.AllClean;
+        if (clean && !holding)
+        {
+            holding = true;
+            holdFrom = Time.time;
+            AudioSource.PlayClipAtPoint(Fx.Beep(), game.PlayerEye.position, 0.7f);
+        }
+        else if (!clean && holding)
+        {
+            holding = false;
+            brokeAt = Time.time;
+            AudioSource.PlayClipAtPoint(Fx.Break(), game.PlayerEye.position, 0.8f);
+        }
+        if (holding && Time.time - holdFrom >= Mathf.Max(1f, game.Settings.hold_seconds)) Win();
+    }
+
+    void Win()
+    {
+        holding = false;
+        celebrating = true;
+        winAt = Time.time;
+        game.Wins = game.Wins + 1;
+        game.Counter.Board.Clear();
+        AudioSource.PlayClipAtPoint(Fx.Fanfare(), game.PlayerEye.position, 1f);
+        Tikkit.Say("WE WON! The parking lot stayed clean! Win #" + game.Wins);
+        for (int i = 0; i < 160; i++)
+        {
+            float sw = Screen.width / (Screen.height / 1080f);
+            confetti.Add(new Confetti
+            {
+                p = new Vector2(Random.Range(0f, sw), Random.Range(-500f, -20f)),
+                v = new Vector2(Random.Range(-80f, 80f), Random.Range(100f, 300f)),
+                rot = Random.Range(0f, 360f), spin = Random.Range(-400f, 400f),
+                w = Random.Range(10f, 18f), h = Random.Range(18f, 30f),
+                c = Color.HSVToRGB(Random.value, 0.75f, 1f),
+            });
+        }
+    }
+
+    // raketa eksplodira na nebu ispred igraca
+    void Firework()
+    {
+        var ps = fireworks[Random.Range(0, fireworks.Count)];
+        var right = Vector3.Cross(Vector3.up, game.PlayerForward);
+        var p = game.PlayerPos + game.PlayerForward * Random.Range(30f, 50f) + right * Random.Range(-25f, 25f) + Vector3.up * Random.Range(18f, 32f);
+        float speed = Random.Range(9f, 14f);
+        for (int i = 0; i < 120; i++)
+        {
+            var e = new ParticleSystem.EmitParams { position = p, velocity = Random.onUnitSphere * speed * Random.Range(0.85f, 1f), applyShapeToPosition = false };
+            ps.Emit(e, 1);
+        }
+        AudioSource.PlayClipAtPoint(Fx.Pop(), game.PlayerEye.position + (p - game.PlayerEye.position).normalized * 10f, 0.9f);
+    }
+
+    void Awake() => useGUILayout = false;
+
+    void OnGUI()
+    {
+        if (Event.current.type != EventType.Repaint) return;
+        bool broke = Time.time - brokeAt < 1.5f;
+        if (!holding && !celebrating && !broke) return;
+        if (game.Cut != null && game.Cut.Playing) return;
+        if (big == null) { big = Hud.Make(110); num = Hud.Make(200); mid = Hud.Make(56); }
+        float s = Screen.height / 1080f;
+        GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1));
+        float vw = Screen.width / s, cx = vw / 2f;
+
+        if (holding)
+        {
+            float total = Mathf.Max(1f, game.Settings.hold_seconds);
+            float t = Time.time - holdFrom;
+            int left = Mathf.Max(0, Mathf.CeilToInt(total - t));
+            float pop = 1f + Mathf.Max(0f, 0.3f - t) * 1.2f;
+            big.fontSize = Mathf.RoundToInt(110 * pop);
+            Hud.Outlined(new Rect(0, 300, vw, 130), "HOLD FOR THE WIN", big, Color.white, 1f, 9f);
+            var c = new Vector2(cx, 620);
+            // prsten: dio koji je prosao svijetli
+            int n = 90;
+            float done = Mathf.Clamp01(t / total);
+            for (int i = 0; i < n; i++)
+            {
+                float a = i / (float)n * Mathf.PI * 2f - Mathf.PI / 2f;
+                var p = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 190f;
+                bool lit = i / (float)n < done;
+                Hud.Box(new Rect(p.x - 5, p.y - 5, 10, 10), lit ? new Color(0.4f, 1f, 0.6f, 0.95f) : new Color(1f, 1f, 1f, 0.35f));
+            }
+            float tick = (t % 1f);
+            num.fontSize = Mathf.RoundToInt(200 * (1f + Mathf.Max(0f, 0.15f - tick)));
+            Hud.Outlined(new Rect(0, c.y - 120, vw, 240), left.ToString(), num, Color.white, 1f, 12f);
+        }
+        else if (celebrating)
+        {
+            foreach (var cf in confetti)
+            {
+                var old = GUI.matrix;
+                GUIUtility.RotateAroundPivot(cf.rot, cf.p * s);
+                Hud.Box(new Rect(cf.p.x - cf.w / 2, cf.p.y - cf.h / 2, cf.w, cf.h), cf.c);
+                GUI.matrix = old;
+            }
+            float t = Time.time - winAt;
+            float k = t < 0.4f ? Mathf.Lerp(0.3f, 1.15f, t / 0.4f) : 1f + Mathf.Sin(Time.time * 4f) * 0.04f;
+            big.fontSize = Mathf.RoundToInt(150 * k);
+            Hud.Outlined(new Rect(0, 330, vw, 180), "YOU WIN!", big, new Color(1f, 0.85f, 0.25f), 1f, 11f);
+            mid.fontSize = 64;
+            Hud.Outlined(new Rect(0, 520, vw, 80), "WIN #" + game.Wins, mid, Color.white, 1f, 5f);
+        }
+        else if (broke)
+        {
+            float a = Mathf.Clamp01((1.5f - (Time.time - brokeAt)) / 0.4f);
+            big.fontSize = 100;
+            Hud.Outlined(new Rect(0, 340, vw, 130), "DIRTY AGAIN!", big, new Color(1f, 0.45f, 0.35f), a, 8f);
+        }
+        GUI.matrix = Matrix4x4.identity;
+    }
+}

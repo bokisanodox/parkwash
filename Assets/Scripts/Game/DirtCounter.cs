@@ -1,0 +1,334 @@
+using System.Collections.Generic;
+using System.Globalization;
+using UnityEngine;
+
+// zajednicko za sve natpise na ekranu: font, obrubljen tekst, profilna u krugu
+public static class Hud
+{
+    static Font font;
+    static bool fontTried;
+    static Texture2D arrow;
+
+    public static Font Font
+    {
+        get
+        {
+            if (!fontTried) { font = Resources.Load<Font>("CounterFont"); fontTried = true; }
+            return font;
+        }
+    }
+
+    public static GUIStyle Make(int size)
+    {
+        var st = new GUIStyle(GUI.skin.label) { fontSize = size, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Overflow, wordWrap = false };
+        if (Font != null) st.font = Font;
+        st.normal.textColor = Color.white;
+        return st;
+    }
+
+    public static void Outlined(Rect r, string text, GUIStyle st, Color fill, float alpha, float th)
+    {
+        var old = GUI.color;
+        GUI.color = new Color(0, 0, 0, alpha);
+        for (int i = 0; i < 8; i++)
+        {
+            float a = i * Mathf.PI / 4f;
+            GUI.Label(new Rect(r.x + Mathf.Cos(a) * th, r.y + Mathf.Sin(a) * th + th * 0.5f, r.width, r.height), text, st);
+        }
+        GUI.color = new Color(fill.r, fill.g, fill.b, fill.a * alpha);
+        GUI.Label(r, text, st);
+        GUI.color = old;
+    }
+
+    // profilna u krugu, ili krug u boji s prvim slovom (st = stil za slovo)
+    public static void Pic(Rect r, string name, GUIStyle st, float alpha = 1f)
+    {
+        var old = GUI.color;
+        GUI.color = new Color(1, 1, 1, alpha);
+        var pic = ViewerTags.ShowPictures ? Viewers.Avatar(name) : null;
+        if (pic != null) GUI.DrawTexture(r, pic);
+        else
+        {
+            GUI.DrawTexture(r, Viewers.Letter(name));
+            int fs = st.fontSize;
+            st.fontSize = Mathf.Max(8, Mathf.RoundToInt(r.height * 0.55f));
+            Outlined(r, Viewers.Initial(name), st, Color.white, alpha, r.height * 0.04f);
+            st.fontSize = fs;
+        }
+        GUI.color = old;
+    }
+
+    public static void Box(Rect r, Color c)
+    {
+        var old = GUI.color;
+        GUI.color = c;
+        GUI.DrawTexture(r, Texture2D.whiteTexture);
+        GUI.color = old;
+    }
+
+    // zuta strelica prema dolje s crnim rubom
+    public static Texture2D Arrow
+    {
+        get
+        {
+            if (arrow != null) return arrow;
+            const int N = 64;
+            var px = new Color32[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    // trokut: vrh dolje (y = 0 je dolje u teksturi)
+                    float fy = y / (float)(N - 1), half = fy * 0.5f, dx = Mathf.Abs(x / (float)(N - 1) - 0.5f);
+                    float inside = half - dx;                // > 0 unutra
+                    float top = 0.95f - fy;                  // gornji rub
+                    float e = Mathf.Min(inside, top);
+                    if (e < 0) { px[y * N + x] = new Color32(0, 0, 0, 0); continue; }
+                    px[y * N + x] = e < 0.07f ? new Color32(0, 0, 0, 255) : new Color32(255, 215, 40, 255);
+                }
+            arrow = new Texture2D(N, N, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            arrow.SetPixels32(px);
+            arrow.Apply(false, true);
+            return arrow;
+        }
+    }
+}
+
+// veliki DIRT LEFT brojac gore na sredini.
+// dok peres: brojac postane zelen (bez brojeva po ekranu).
+// gledatelji: ispod brojaca "+1,000" (crveno) ili "-1,000" (zeleno), a ispod profilna i ime.
+// vise odjednom: idu u red, a ista osoba se zbraja
+public class DirtCounter : MonoBehaviour
+{
+    static readonly Color Cream = new Color(1f, 0.96f, 0.72f);
+    public static readonly Color Red = new Color(1f, 0.42f, 0.36f);
+    public static readonly Color Green = new Color(0.35f, 1f, 0.42f);
+
+    class Feed { public string who; public long amount; public bool add; public float t0, bump; }
+    readonly List<Feed> feed = new List<Feed>();
+    const float FeedTime = 1.8f, FeedFast = 0.9f, FeedFade = 0.25f;
+
+    ParkingGame game;
+    float shown;
+    GUIStyle title, number, amount, nameSt, banner, help, small, pin;
+    float punch, flashRed, playerGreen, lastPlayerClean = -10f;
+    readonly List<Vector3> spots = new List<Vector3>();
+    float nextSpots;
+
+    public void Init(ParkingGame g)
+    {
+        game = g;
+        shown = g.DirtLeft;
+        Board = gameObject.AddComponent<Leaderboard>();
+        Board.Init(g);
+    }
+
+    public Leaderboard Board { get; private set; }
+
+    public void Added(string who, float amount)
+    {
+        if (Board != null) Board.AddDirt(who, (long)System.Math.Round(amount));
+        punch = 1f;
+        flashRed = 1f;
+        Push(who, (long)System.Math.Round(amount), true);
+    }
+
+    public void Cleaned(string who, float amount)
+    {
+        if (string.IsNullOrEmpty(who)) { lastPlayerClean = Time.time; return; }   // ti peres: samo zeleni brojac
+        if (Board != null) Board.AddClean(who, (long)System.Math.Round(amount));
+        Push(who, (long)System.Math.Round(amount), false);
+    }
+
+    void Push(string who, long amount, bool add)
+    {
+        if (string.IsNullOrEmpty(who) || amount <= 0) return;
+        foreach (var f in feed)
+            if (f.who == who && f.add == add)
+            {
+                f.amount += amount;
+                f.bump = 1f;
+                if (f == feed[0] && f.t0 >= 0f) f.t0 = Mathf.Max(f.t0, Time.time - FeedTime * 0.4f);   // jos malo ostane
+                return;
+            }
+        feed.Add(new Feed { who = who, amount = amount, add = add, t0 = -1f });
+        Viewers.Avatar(who);   // krene skidati
+        if (feed.Count > 30) feed.RemoveAt(1);
+    }
+
+    int lastShown = -1;
+    string shownText = "";
+    string ShownText()
+    {
+        int v = Mathf.RoundToInt(shown);
+        if (v != lastShown) { lastShown = v; shownText = v.ToString("N0", CultureInfo.InvariantCulture); }
+        return shownText;
+    }
+
+    static Color CounterColor(string id)
+    {
+        switch (id)
+        {
+            case "white": return Color.white;
+            case "yellow": return new Color(1f, 0.85f, 0.1f);
+            case "green": return new Color(0.4f, 1f, 0.45f);
+            case "cyan": return new Color(0.3f, 0.9f, 1f);
+            case "pink": return new Color(1f, 0.45f, 0.8f);
+            case "orange": return new Color(1f, 0.6f, 0.15f);
+            case "red": return new Color(1f, 0.3f, 0.25f);
+            default: return Cream;
+        }
+    }
+
+    public static string Fmt(float v) => Mathf.RoundToInt(v).ToString("N0", CultureInfo.InvariantCulture);
+    public static string Fmt(long v) => v.ToString("N0", CultureInfo.InvariantCulture);
+
+    void Update()
+    {
+        if (game == null) return;
+        float target = game.DirtLeft;
+        shown = Mathf.Abs(target - shown) < 0.5f ? target : Mathf.Lerp(shown, target, 1f - Mathf.Exp(-8f * Time.deltaTime));
+        punch = Mathf.MoveTowards(punch, 0f, Time.deltaTime * 4f);
+        flashRed = Mathf.MoveTowards(flashRed, 0f, Time.deltaTime * 2.5f);
+        playerGreen = Mathf.MoveTowards(playerGreen, Time.time - lastPlayerClean < 0.6f ? 1f : 0f, Time.deltaTime * 5f);
+
+        // red: prvi stoji FeedTime (kraci ako ih ceka puno), pa ide sljedeci
+        if (feed.Count > 0)
+        {
+            var f = feed[0];
+            if (f.t0 < 0f) f.t0 = Time.time;
+            float life = feed.Count > 3 ? FeedFast : FeedTime;
+            if (Time.time - f.t0 > life) feed.RemoveAt(0);
+            foreach (var x in feed) x.bump = Mathf.MoveTowards(x.bump, 0f, Time.deltaTime * 4f);
+        }
+
+        // kad ostane malo, pokazi gdje je jos prljavo
+        if (Time.time > nextSpots)
+        {
+            nextSpots = Time.time + 1f;
+            spots.Clear();
+            if (game.DirtLeft > 0 && game.DirtLeft <= 2500) game.DirtySpots(spots, 6);
+        }
+    }
+
+    void Awake() => useGUILayout = false;
+
+    void OnGUI()
+    {
+        if (game == null || Event.current.type != EventType.Repaint) return;
+        if (title == null)
+        {
+            title = Hud.Make(64);
+            number = Hud.Make(160);
+            amount = Hud.Make(84);
+            nameSt = Hud.Make(46);
+            banner = Hud.Make(96);
+            small = Hud.Make(34);
+            pin = Hud.Make(30);
+            help = Hud.Make(20);
+            help.alignment = TextAnchor.LowerLeft;
+        }
+
+        float s = Screen.height / 1080f;
+        GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1));
+        float vw = Screen.width / s;
+
+        DrawSpots(s);
+
+        var cfg = game.Settings;
+        float z = Mathf.Clamp(cfg.counter_size, 10f, 300f) / 100f;
+        float cx = vw * Mathf.Clamp01(cfg.counter_x / 100f);
+        float top = 1080f * Mathf.Clamp01(cfg.counter_y / 100f);
+        float w = vw * 2f;
+        var col = CounterColor(cfg.counter_color);
+
+        float yy = top;
+        if (!string.IsNullOrEmpty(cfg.counter_title))
+        {
+            title.fontSize = Mathf.Max(8, Mathf.RoundToInt(64 * z));
+            Hud.Outlined(new Rect(cx - w / 2, yy + 15 * z, w, 80 * z), cfg.counter_title, title, Color.white, 1f, 5f * z);
+            yy += 70 * z;
+        }
+        float k = 1f + 0.18f * punch * punch;
+        number.fontSize = Mathf.Max(8, Mathf.RoundToInt(160 * k * z));
+        var numCol = Color.Lerp(col, Green, playerGreen);
+        numCol = Color.Lerp(numCol, Red, flashRed * 0.8f);
+        Hud.Outlined(new Rect(cx - w / 2, yy + 15 * z - 90 * z * (k - 1), w, 180 * k * z), ShownText(), number, numCol, 1f, 9f * k * z);
+        float under = yy + 200f * z;
+
+        // pobjede
+        if (game.Wins > 0 && cfg.show_wins)
+        {
+            small.fontSize = Mathf.Max(8, Mathf.RoundToInt(34 * z));
+            Hud.Outlined(new Rect(cx - w / 2, under - 8 * z, w, 40 * z), "WINS " + game.Wins, small, new Color(1f, 0.85f, 0.25f), 1f, 3f * z);
+            under += 36 * z;
+        }
+
+        // gledatelj koji je upravo dodao ili ocistio
+        if (feed.Count > 0 && feed[0].t0 >= 0f)
+        {
+            var f = feed[0];
+            float life = feed.Count > 3 ? FeedFast : FeedTime;
+            float t = Time.time - f.t0;
+            float a = Mathf.Clamp01(t / 0.12f) * Mathf.Clamp01((life - t) / FeedFade);
+            float pop = 1f + Mathf.Max(0f, 0.25f - t) * 1.6f + f.bump * 0.15f;
+            amount.fontSize = Mathf.Max(8, Mathf.RoundToInt(84 * pop * z));
+            Hud.Outlined(new Rect(cx - w / 2, under, w, 96 * z), (f.add ? "+" : "-") + Fmt(f.amount), amount, f.add ? Red : Green, a, 7f * z);
+            float ph = 56f * z;
+            nameSt.fontSize = Mathf.Max(8, Mathf.RoundToInt(46 * z));
+            float nw = nameSt.CalcSize(new GUIContent(f.who)).x;
+            float total = ph + 14f * z + nw;
+            float x0 = cx - total / 2f, y0 = under + 100f * z;
+            Hud.Pic(new Rect(x0, y0, ph, ph), f.who, pin, a);
+            nameSt.alignment = TextAnchor.MiddleLeft;
+            Hud.Outlined(new Rect(x0 + ph + 14f * z, y0, nw + 20, ph), f.who, nameSt, Color.white, a, 4f * z);
+            nameSt.alignment = TextAnchor.MiddleCenter;
+        }
+
+        // turbo traka dolje na sredini
+        float tl = game.TurboLeft;
+        if (tl > 0f)
+        {
+            float bw = 520f, bh = 26f, bx = vw / 2 - bw / 2, by = 1080f - 150f;
+            float fill = Mathf.Clamp01(tl / Mathf.Max(game.TurboTotal, 0.01f));
+            Hud.Box(new Rect(bx - 4, by - 4, bw + 8, bh + 8), new Color(0, 0, 0, 0.6f));
+            Hud.Box(new Rect(bx, by, bw * fill, bh), new Color(1f, 0.75f, 0.15f, 0.95f));
+            string tt = "TURBO " + Mathf.CeilToInt(tl) + "s" + (string.IsNullOrEmpty(game.TurboBy) ? "" : "  thanks " + game.TurboBy + "!");
+            small.fontSize = 44;
+            Hud.Outlined(new Rect(0, by - 62, vw, 56), tt, small, new Color(1f, 0.85f, 0.25f), 1f, 4f);
+        }
+
+        if (game.Banner != "") Hud.Outlined(new Rect(0, 1080 / 2f - 60, vw, 120), game.Banner, banner, Cream, 1f, 8f);
+
+        bool showKeys = cfg.show_controls;
+#if UNITY_EDITOR
+        showKeys = true;
+#endif
+        if (showKeys)
+        {
+            string keys = "WASD walk   SHIFT run   mouse look   hold LEFT CLICK wash   ESC free mouse";
+#if UNITY_EDITOR
+            keys += "      editor:  1 bag  2 robot  3 fire  4 truck  5 turbo  6 heli  7 reset  8 save  9 jail  0 free";
+#endif
+            Hud.Outlined(new Rect(25, 1080 - 50, vw, 30), keys, help, new Color(1, 1, 1, 0.8f), 0.8f, 2f);
+        }
+
+        GUI.matrix = Matrix4x4.identity;
+    }
+
+    // zute strelice iznad zadnjih prljavih mjesta
+    void DrawSpots(float s)
+    {
+        if (spots.Count == 0) return;
+        var cam = Cutscene.ActiveCam != null ? Cutscene.ActiveCam : Camera.main;
+        if (cam == null) return;
+        float bob = Mathf.Sin(Time.time * 5f) * 6f;
+        foreach (var p in spots)
+        {
+            var sp = cam.WorldToScreenPoint(p + Vector3.up * 1.0f);
+            if (sp.z <= 0) continue;
+            float x = sp.x / s, y = (Screen.height - sp.y) / s;
+            float d = Mathf.Clamp(900f / Mathf.Max(sp.z, 1f), 22f, 56f);
+            GUI.DrawTexture(new Rect(x - d / 2, y - d + bob, d, d), Hud.Arrow);
+        }
+    }
+}

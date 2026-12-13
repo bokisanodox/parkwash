@@ -1,0 +1,383 @@
+{
+  "id": "parkwash",
+  "name": "Parking Wash",
+  "version": "0.1.0",
+  "desc": "pressure wash a giant parking lot while chat drops trash bags on you",
+  "exe": "parkwash.exe",
+  "cover": "cover.png",
+  "actions": [
+    {
+      "id": "add_mud",
+      "name": "Drop a trash bag",
+      "desc": "a trash bag falls next to the streamer and adds exactly \"Dirt added by one trash bag\""
+    },
+    {
+      "id": "helper",
+      "name": "Helper robot",
+      "desc": "a robot vacuum cleans exactly \"Dirt cleaned by one robot\", then leaves"
+    },
+    {
+      "id": "turbo",
+      "name": "Turbo washer",
+      "desc": "the streamer's washer gets a wide golden jet for a while (time adds up)"
+    },
+    {
+      "id": "garbage_truck",
+      "name": "Garbage truck",
+      "desc": "a garbage truck backs up and dumps exactly \"Dirt added by one garbage truck\""
+    },
+    {
+      "id": "helicopter",
+      "name": "Helicopter",
+      "desc": "a helicopter flies over and dumps exactly \"Dirt added by one helicopter\" across the parking lot"
+    },
+    {
+      "id": "fire_truck",
+      "name": "Fire truck",
+      "desc": "a fire truck drives around the lot and its water cannon cleans exactly \"Dirt cleaned by one fire truck\" (or all dirt if there is less)"
+    },
+    {
+      "id": "reset",
+      "name": "Reset (meteor)",
+      "desc": "a meteor falls and waits; if nobody sends Save in time, the parking lot and the wall are dirty again like at the start of the day"
+    },
+    {
+      "id": "save",
+      "name": "Save",
+      "desc": "saves the parking lot from the meteor (only while SAVE? is on screen)"
+    },
+    {
+      "id": "jail",
+      "name": "Jail",
+      "desc": "puts the cleaner in a cage: no walking, no washing, for \"Jail seconds per gift\" (adds up)"
+    },
+    {
+      "id": "free",
+      "name": "Free from jail",
+      "desc": "lets the cleaner out of jail right away"
+    }
+  ],
+  "settings": [
+    {
+      "id": "power",
+      "name": "Washer power",
+      "type": "number",
+      "min": 1,
+      "max": 10,
+      "step": 1,
+      "default": 5
+    },
+    {
+      "id": "bag_dirt",
+      "name": "Dirt added by one trash bag",
+      "type": "number",
+      "min": 0,
+      "max": 100000,
+      "step": 100,
+      "default": 5000
+    },
+    {
+      "id": "truck_dirt",
+      "name": "Dirt added by one garbage truck",
+      "type": "number",
+      "min": 0,
+      "max": 1000000,
+      "step": 1000,
+      "default": 250000
+    },
+    {
+      "id": "robot_clean",
+      "name": "Dirt cleaned by one robot",
+      "type": "number",
+      "min": 0,
+      "max": 200000,
+      "step": 500,
+      "default": 20000
+    },
+    {
+      "id": "fire_clean",
+      "name": "Dirt cleaned by one fire truck",
+      "type": "number",
+      "min": 0,
+      "max": 5000000,
+      "step": 1000,
+      "default": 250000
+    },
+    {
+      "id": "heli_dirt",
+      "name": "Dirt added by one helicopter",
+      "type": "number",
+      "min": 0,
+      "max": 5000000,
+      "step": 10000,
+      "default": 1000000
+    },
+    {
+      "id": "turbo_seconds",
+      "name": "Turbo washer seconds per action",
+      "type": "number",
+      "min": 1,
+      "max": 120,
+      "step": 1,
+      "default": 15
+    },
+    {
+      "id": "turbo_width",
+      "name": "Turbo washer jet width (%)",
+      "type": "number",
+      "min": 100,
+      "max": 500,
+      "step": 10,
+      "default": 200
+    },
+    {
+      "id": "counter_size",
+      "name": "Dirt counter size (%)",
+      "type": "number",
+      "min": 10,
+      "max": 200,
+      "step": 5,
+      "default": 60
+    },
+    {
+      "id": "counter_x",
+      "name": "Dirt counter position left-right (%)",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "default": 50
+    },
+    {
+      "id": "counter_y",
+      "name": "Dirt counter position top-bottom (%)",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "default": 1
+    },
+    {
+      "id": "counter_color",
+      "name": "Dirt counter color",
+      "type": "choice",
+      "choices": [
+        {
+          "id": "cream",
+          "name": "Cream"
+        },
+        {
+          "id": "white",
+          "name": "White"
+        },
+        {
+          "id": "yellow",
+          "name": "Yellow"
+        },
+        {
+          "id": "green",
+          "name": "Green"
+        },
+        {
+          "id": "cyan",
+          "name": "Cyan"
+        },
+        {
+          "id": "pink",
+          "name": "Pink"
+        },
+        {
+          "id": "orange",
+          "name": "Orange"
+        },
+        {
+          "id": "red",
+          "name": "Red"
+        }
+      ],
+      "default": "cream"
+    },
+    {
+      "id": "counter_title",
+      "name": "Dirt counter title (empty = no title)",
+      "type": "text",
+      "default": "DIRT LEFT"
+    },
+    {
+      "id": "show_controls",
+      "name": "Show controls help on screen",
+      "type": "toggle",
+      "default": false
+    },
+    {
+      "id": "show_fps",
+      "name": "Show FPS",
+      "type": "toggle",
+      "default": false
+    },
+    {
+      "id": "show_leaderboard",
+      "name": "Show leaderboard",
+      "type": "toggle",
+      "default": true
+    },
+    {
+      "id": "leaderboard_size",
+      "name": "Leaderboard size (%)",
+      "type": "number",
+      "min": 10,
+      "max": 200,
+      "step": 5,
+      "default": 100
+    },
+    {
+      "id": "leaderboard_x",
+      "name": "Leaderboard position left-right (%)",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "default": 1
+    },
+    {
+      "id": "leaderboard_y",
+      "name": "Leaderboard position top-bottom (%)",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "default": 12
+    },
+    {
+      "id": "cutscenes",
+      "name": "Cinematic camera for garbage truck and helicopter",
+      "type": "toggle",
+      "default": true
+    },
+    {
+      "id": "show_avatars",
+      "name": "Show profile pictures above robots, vehicles and bags",
+      "type": "toggle",
+      "default": true
+    },
+    {
+      "id": "volume",
+      "name": "Game sound volume (%)",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "default": 80
+    },
+    {
+      "id": "day_dirt",
+      "name": "Dirt on the parking lot at the start of a day",
+      "type": "number",
+      "min": 0,
+      "max": 5000000,
+      "step": 1000,
+      "default": 1000000
+    },
+    {
+      "id": "wall_dirt",
+      "name": "Dirt on the wall at the start of a day",
+      "type": "number",
+      "min": 0,
+      "max": 5000000,
+      "step": 1000,
+      "default": 500000
+    },
+    {
+      "id": "wall_share",
+      "name": "Part of every gift's dirt that goes on the wall (%)",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "default": 25
+    },
+    {
+      "id": "save_seconds",
+      "name": "Time to send Save when the meteor falls (seconds)",
+      "type": "number",
+      "min": 5,
+      "max": 600,
+      "step": 5,
+      "default": 60
+    },
+    {
+      "id": "jail_seconds",
+      "name": "Jail seconds per gift",
+      "type": "number",
+      "min": 1,
+      "max": 600,
+      "step": 1,
+      "default": 20
+    },
+    {
+      "id": "hold_seconds",
+      "name": "Hold for the win: seconds the lot must stay clean",
+      "type": "number",
+      "min": 5,
+      "max": 600,
+      "step": 5,
+      "default": 30
+    },
+    {
+      "id": "show_wins",
+      "name": "Show number of wins under the counter",
+      "type": "toggle",
+      "default": true
+    }
+  ],
+  "defaults": [
+    {
+      "when": {
+        "kind": "gift",
+        "gift": "Rose"
+      },
+      "action": "add_mud",
+      "combo": true
+    },
+    {
+      "when": {
+        "kind": "likes",
+        "every": 500
+      },
+      "action": "helper"
+    },
+    {
+      "when": {
+        "kind": "gift",
+        "gift": "",
+        "min_coins": 99,
+        "max_coins": 999
+      },
+      "action": "garbage_truck"
+    },
+    {
+      "when": {
+        "kind": "share"
+      },
+      "action": "turbo"
+    },
+    {
+      "when": {
+        "kind": "gift",
+        "gift": "",
+        "min_coins": 1000
+      },
+      "action": "helicopter"
+    },
+    {
+      "when": {
+        "kind": "gift",
+        "gift": "",
+        "min_coins": 99,
+        "max_coins": 999
+      },
+      "action": "fire_truck"
+    }
+  ],
+  "events": []
+}
