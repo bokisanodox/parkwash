@@ -222,6 +222,7 @@ public class ParkingGame : MonoBehaviour
         cutscene.Init(this, cam);
         AudioListener.volume = Mathf.Clamp01(cfg.volume / 100f);
         ViewerTags.ShowPictures = cfg.show_avatars;
+        gameObject.AddComponent<WindowFix>();
         fps = gameObject.AddComponent<FpsCounter>();
         fps.Extra = () =>
         {
