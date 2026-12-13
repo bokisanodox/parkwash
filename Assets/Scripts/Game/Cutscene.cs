@@ -98,6 +98,7 @@ public class Cutscene : MonoBehaviour
 
     void Update()
     {
+        if (cine != null) cine.fieldOfView = PlayerWasher.FovFor(cine.aspect, 55f, 62f);
         if (phase == 0) { bars = Mathf.MoveTowards(bars, 0, Time.deltaTime * 2.5f); return; }
         float dt = Time.deltaTime;
         float t = Time.time - phaseAt;
@@ -167,14 +168,12 @@ public class Cutscene : MonoBehaviour
     void OnGUI()
     {
         if (Event.current.type != EventType.Repaint || bars <= 0.001f) return;
-        float s = Screen.height / 1080f;
-        GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1));
-        float vw = Screen.width / s;
+        Hud.Begin(out float vw, out float vh);
         float bh = 130f * Smooth(bars);
         var old = GUI.color;
         GUI.color = Color.black;
         GUI.DrawTexture(new Rect(0, 0, vw, bh), Texture2D.whiteTexture);
-        GUI.DrawTexture(new Rect(0, 1080 - bh, vw, bh), Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(0, vh - bh, vw, bh), Texture2D.whiteTexture);
         GUI.color = old;
 
         if (big == null)
@@ -190,7 +189,7 @@ public class Cutscene : MonoBehaviour
         // banner dolje na sredini: [profilna] NASLOV / ime
         float a = Smooth(bars);
         GUI.color = new Color(1, 1, 1, a);
-        float pic = 150f, cx = vw / 2f, by = 1080f - bh - pic * 0.55f;
+        float pic = 150f, cx = vw / 2f, by = vh - bh - pic * 0.55f;
         float textW = 620f, total = pic + 24f + textW, x0 = cx - total / 2f;
         var r = new Rect(x0, by, pic, pic);
         if (who.Length > 0 && ViewerTags.ShowPictures)

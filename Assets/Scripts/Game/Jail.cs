@@ -118,16 +118,16 @@ public class Jail : MonoBehaviour
         if (!Active && !freed) return;
         if (game.Cut != null && game.Cut.Playing) return;
         if (label == null) { label = Hud.Make(46); nameSt = Hud.Make(72); timeSt = Hud.Make(78); pin = Hud.Make(30); big = Hud.Make(110); }
-        float s = Screen.height / 1080f;
-        GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1));
-        float vw = Screen.width / s, cx = vw / 2f;
+        Hud.Begin(out float vw, out float vh);
+        float cx = vw / 2f;
+        if (vw < 1150f) { Hud.BeginCenter(out vw, out vh, out float oyc); cx = vw / 2f; vh -= oyc; }   // uski prozor: sve malo manje
 
         if (Active)
         {
             float left = until - Time.time;
             // resetke preko ekrana (lagano)
-            for (int i = 0; i < 9; i++) Hud.Box(new Rect(vw * (i + 0.5f) / 9f - 7f, 0, 14f, 1080f), new Color(0f, 0f, 0f, 0.18f));
-            float y = 1080f - 300f;
+            for (int i = 0; i < 9; i++) Hud.Box(new Rect(vw * (i + 0.5f) / 9f - 7f, -vh, 14f, vh * 3f), new Color(0f, 0f, 0f, 0.18f));
+            float y = vh - 300f;
             Hud.Outlined(new Rect(0, y, vw, 56), "JAILED BY", label, new Color(1f, 0.55f, 0.35f), 1f, 4f);
             string who = jailers > 1 ? by + " +" + (jailers - 1) : by;
             float nw = nameSt.CalcSize(new GUIContent(who)).x, ph = 76f, tot = ph + 16 + nw, x0 = cx - tot / 2f;

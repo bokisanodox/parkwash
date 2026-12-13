@@ -24,6 +24,7 @@ public class SaveEvent : MonoBehaviour
     GUIStyle big, mid, small, timerSt, pin;
 
     public bool Busy => phase != Phase.Idle;
+    float curVw = 1920f;
 
     public void Init(ParkingGame g)
     {
@@ -164,13 +165,13 @@ public class SaveEvent : MonoBehaviour
         {
             big = Hud.Make(130); mid = Hud.Make(56); small = Hud.Make(44); timerSt = Hud.Make(150); pin = Hud.Make(30);
         }
-        float s = Screen.height / 1080f;
-        GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1));
-        float vw = Screen.width / s, cx = vw / 2f;
+        float s = Hud.BeginCenter(out float vw, out float vh, out float oy);
+        curVw = vw;
+        float cx = vw / 2f;
         float t = Time.time - phaseAt;
         var cyan = new Color(0.45f, 0.95f, 1f);
 
-        if (flash > 0f) Hud.Box(new Rect(0, 0, vw, 1080), new Color(1f, 0.95f, 0.85f, flash * 0.6f));
+        if (flash > 0f) Hud.Box(new Rect(0, -oy, vw, vh), new Color(1f, 0.95f, 0.85f, flash * 0.6f));
 
         if (phase == Phase.Hover)
         {
@@ -201,7 +202,7 @@ public class SaveEvent : MonoBehaviour
             var old = GUI.matrix;
             for (int i = 0; i < 12; i++)
             {
-                GUIUtility.RotateAroundPivot(i * 30f + Time.time * 25f, c * s);
+                GUIUtility.RotateAroundPivot(i * 30f + Time.time * 25f, new Vector2(c.x, c.y + oy) * s);
                 Hud.Box(new Rect(c.x - 14, c.y - 340f * k, 28, 340f * k), new Color(0.75f, 0.95f, 1f, 0.14f * a));
                 GUI.matrix = old;
             }
@@ -237,7 +238,7 @@ public class SaveEvent : MonoBehaviour
     // "RESET BY" + profilna i ime
     void ByLine(string label, string who, float y, Color col, float a)
     {
-        float s = Screen.height / 1080f, vw = Screen.width / s;
+        float vw = curVw;
         mid.fontSize = 40;
         Hud.Outlined(new Rect(0, y, vw, 46), label, mid, col, a, 4f);
         if (string.IsNullOrEmpty(who)) return;

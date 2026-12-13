@@ -12,6 +12,7 @@ public class WinHold : MonoBehaviour
     readonly List<ParticleSystem> fireworks = new List<ParticleSystem>();
     float nextFirework;
     GUIStyle big, num, mid;
+    float lastVw = 1920f, lastVh = 1080f, lastOy = 0f;
 
     class Confetti { public Vector2 p, v; public float rot, spin, w, h; public Color c; }
     readonly List<Confetti> confetti = new List<Confetti>();
@@ -40,7 +41,7 @@ public class WinHold : MonoBehaviour
                 c.v.x += Mathf.Sin(Time.time * 3f + i) * 40f * Time.deltaTime;
                 c.p += c.v * Time.deltaTime;
                 c.rot += c.spin * Time.deltaTime;
-                if (c.p.y > 1150f) confetti.RemoveAt(i);
+                if (c.p.y > lastVh - lastOy + 60f) confetti.RemoveAt(i);
             }
             if (t > 7.5f)
             {
@@ -79,10 +80,10 @@ public class WinHold : MonoBehaviour
         Tikkit.Say("WE WON! The parking lot stayed clean! Win #" + game.Wins);
         for (int i = 0; i < 160; i++)
         {
-            float sw = Screen.width / (Screen.height / 1080f);
+            float sw = lastVw;
             confetti.Add(new Confetti
             {
-                p = new Vector2(Random.Range(0f, sw), Random.Range(-500f, -20f)),
+                p = new Vector2(Random.Range(0f, sw), Random.Range(-500f, -20f) - lastOy),
                 v = new Vector2(Random.Range(-80f, 80f), Random.Range(100f, 300f)),
                 rot = Random.Range(0f, 360f), spin = Random.Range(-400f, 400f),
                 w = Random.Range(10f, 18f), h = Random.Range(18f, 30f),
@@ -115,9 +116,9 @@ public class WinHold : MonoBehaviour
         if (!holding && !celebrating && !broke) return;
         if (game.Cut != null && game.Cut.Playing) return;
         if (big == null) { big = Hud.Make(110); num = Hud.Make(200); mid = Hud.Make(56); }
-        float s = Screen.height / 1080f;
-        GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1));
-        float vw = Screen.width / s, cx = vw / 2f;
+        float s = Hud.BeginCenter(out float vw, out float vh, out float oy);
+        lastVw = vw; lastVh = vh; lastOy = oy;
+        float cx = vw / 2f;
 
         if (holding)
         {
@@ -147,7 +148,7 @@ public class WinHold : MonoBehaviour
             foreach (var cf in confetti)
             {
                 var old = GUI.matrix;
-                GUIUtility.RotateAroundPivot(cf.rot, cf.p * s);
+                GUIUtility.RotateAroundPivot(cf.rot, new Vector2(cf.p.x, cf.p.y + oy) * s);
                 Hud.Box(new Rect(cf.p.x - cf.w / 2, cf.p.y - cf.h / 2, cf.w, cf.h), cf.c);
                 GUI.matrix = old;
             }

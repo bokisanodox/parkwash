@@ -23,7 +23,7 @@ public class PlayerWasher : MonoBehaviour
     public void Init(ParkingGame g)
     {
         game = g;
-        var cam = GetComponent<Camera>();
+        var cam = view = GetComponent<Camera>();
         cam.fieldOfView = 70;
         cam.nearClipPlane = 0.05f;
         cam.farClipPlane = 300;
@@ -155,6 +155,15 @@ public class PlayerWasher : MonoBehaviour
     public bool Frozen { get; set; }
     // zatvor: ne hoda, ne pere, ali moze gledati okolo
     public bool Jailed { get; set; }
+    Camera view;
+
+    // polozeno: 70 okomito. uspravno: sirina ostane oko 75 stupnjeva, da se vidi parking
+    public static float FovFor(float aspect, float landscapeV, float portraitH)
+    {
+        if (aspect >= 1f) return landscapeV;
+        float v = 2f * Mathf.Atan(Mathf.Tan(portraitH * 0.5f * Mathf.Deg2Rad) / aspect) * Mathf.Rad2Deg;
+        return Mathf.Clamp(v, landscapeV, 100f);
+    }
     bool wasOnWall;
     Vector3 lastWallHit;
     // koliko si ocistio u zadnjoj minuti (za procjenu "koliko treba za cijeli parking", F3)
@@ -164,6 +173,7 @@ public class PlayerWasher : MonoBehaviour
 
     void Update()
     {
+        if (view != null) view.fieldOfView = FovFor(view.aspect, 70f, 75f);
         if (Frozen) { Spray(false); return; }
         if (Controls.Escape) Lock(false);
         else if (Controls.FireDown && Cursor.lockState != CursorLockMode.Locked) { Lock(true); return; }

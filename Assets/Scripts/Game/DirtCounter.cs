@@ -58,6 +58,30 @@ public static class Hud
         GUI.color = old;
     }
 
+    // ekran u "virtualnim" pikselima: kraca strana prozora je 1080 (radi za polozeno i uspravno). vraca skalu
+    public static float Begin(out float vw, out float vh)
+    {
+        float s = Mathf.Max(1f, Mathf.Min(Screen.width, Screen.height)) / 1080f;
+        GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1));
+        vw = Screen.width / s;
+        vh = Screen.height / s;
+        return s;
+    }
+
+    // za velike natpise na sredini (SAVE, HOLD, zatvor...): blok visok 1080 u sredini ekrana, smanjen ako je ekran preuzak.
+    // oy = koliko je blok pomaknut dolje (za stvari preko cijelog ekrana: Rect(0, -oy, vw, vh))
+    public static float BeginCenter(out float vw, out float vh, out float oy)
+    {
+        float s0 = Mathf.Max(1f, Mathf.Min(Screen.width, Screen.height)) / 1080f;
+        float k = Mathf.Min(1f, (Screen.width / s0) / 1150f);
+        float s = s0 * k;
+        vw = Screen.width / s;
+        vh = Screen.height / s;
+        oy = (vh - 1080f) / 2f;
+        GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1)) * Matrix4x4.Translate(new Vector3(0, oy, 0));
+        return s;
+    }
+
     public static void Box(Rect r, Color c)
     {
         var old = GUI.color;
@@ -228,16 +252,14 @@ public class DirtCounter : MonoBehaviour
             help.alignment = TextAnchor.LowerLeft;
         }
 
-        float s = Screen.height / 1080f;
-        GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1));
-        float vw = Screen.width / s;
+        float s = Hud.Begin(out float vw, out float vh);
 
         DrawSpots(s);
 
         var cfg = game.Settings;
         float z = Mathf.Clamp(cfg.counter_size, 10f, 300f) / 100f;
         float cx = vw * Mathf.Clamp01(cfg.counter_x / 100f);
-        float top = 1080f * Mathf.Clamp01(cfg.counter_y / 100f);
+        float top = vh * Mathf.Clamp01(cfg.counter_y / 100f);
         float w = vw * 2f;
         var col = CounterColor(cfg.counter_color);
 
@@ -288,7 +310,7 @@ public class DirtCounter : MonoBehaviour
         float tl = game.TurboLeft;
         if (tl > 0f)
         {
-            float bw = 520f, bh = 26f, bx = vw / 2 - bw / 2, by = 1080f - 150f;
+            float bw = 520f, bh = 26f, bx = vw / 2 - bw / 2, by = vh - 150f;
             float fill = Mathf.Clamp01(tl / Mathf.Max(game.TurboTotal, 0.01f));
             Hud.Box(new Rect(bx - 4, by - 4, bw + 8, bh + 8), new Color(0, 0, 0, 0.6f));
             Hud.Box(new Rect(bx, by, bw * fill, bh), new Color(1f, 0.75f, 0.15f, 0.95f));
@@ -297,7 +319,7 @@ public class DirtCounter : MonoBehaviour
             Hud.Outlined(new Rect(0, by - 62, vw, 56), tt, small, new Color(1f, 0.85f, 0.25f), 1f, 4f);
         }
 
-        if (game.Banner != "") Hud.Outlined(new Rect(0, 1080 / 2f - 60, vw, 120), game.Banner, banner, Cream, 1f, 8f);
+        if (game.Banner != "") Hud.Outlined(new Rect(0, vh / 2f - 60, vw, 120), game.Banner, banner, Cream, 1f, 8f);
 
         bool showKeys = cfg.show_controls;
 #if UNITY_EDITOR
@@ -309,7 +331,7 @@ public class DirtCounter : MonoBehaviour
 #if UNITY_EDITOR
             keys += "      editor:  1 bag  2 robot  3 fire  4 truck  5 turbo  6 heli  7 reset  8 save  9 jail  0 free";
 #endif
-            Hud.Outlined(new Rect(25, 1080 - 50, vw, 30), keys, help, new Color(1, 1, 1, 0.8f), 0.8f, 2f);
+            Hud.Outlined(new Rect(25, vh - 50, vw, 30), keys, help, new Color(1, 1, 1, 0.8f), 0.8f, 2f);
         }
 
         GUI.matrix = Matrix4x4.identity;

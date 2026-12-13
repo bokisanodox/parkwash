@@ -85,12 +85,10 @@ public class Leaderboard : MonoBehaviour
         if (topDirt.Count == 0 && topClean.Count == 0) return;
         if (head == null) { head = Make(34); row = Make(30); }
 
-        float s = Screen.height / 1080f;
-        GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1));
-        float vw = Screen.width / s;
+        Hud.Begin(out float vw, out float vh);
         float z = Mathf.Clamp(cfg.leaderboard_size, 10f, 300f) / 100f;
         float x = vw * Mathf.Clamp01(cfg.leaderboard_x / 100f);
-        float y = 1080f * Mathf.Clamp01(cfg.leaderboard_y / 100f);
+        float y = vh * Mathf.Clamp01(cfg.leaderboard_y / 100f);
         head.fontSize = Mathf.Max(8, Mathf.RoundToInt(34 * z));
         row.fontSize = Mathf.Max(8, Mathf.RoundToInt(30 * z));
 

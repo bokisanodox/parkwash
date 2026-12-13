@@ -176,7 +176,7 @@ public class ViewerTags : MonoBehaviour
             nameStyle.normal.textColor = letterStyle.normal.textColor = Color.white;
         }
         GUI.matrix = Matrix4x4.identity;
-        float ui = Screen.height / 1080f;
+        float ui = Mathf.Min(Screen.width, Screen.height) / 1080f;
 
         foreach (var tg in tags)
         {

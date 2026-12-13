@@ -15,6 +15,14 @@ public static class TikkitBuild
     static void BuildAndInstall()
     {
         Directory.CreateDirectory(GameDir);
+        // prozor koji se moze razvlaciti na bilo koju velicinu (polozeno ili uspravno), Alt+Enter = cijeli ekran.
+        // igra sama zapamti zadnju velicinu prozora
+        PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+        PlayerSettings.resizableWindow = true;
+        PlayerSettings.allowFullscreenSwitch = true;
+        PlayerSettings.defaultIsNativeResolution = false;
+        PlayerSettings.defaultScreenWidth = 1280;
+        PlayerSettings.defaultScreenHeight = 720;
         var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
         if (scenes.Length == 0) scenes = new[] { "Assets/Scenes/SampleScene.unity" };
 
