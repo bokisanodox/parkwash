@@ -165,6 +165,8 @@ public class PlayerWasher : MonoBehaviour
         return Mathf.Clamp(v, landscapeV, 100f);
     }
     bool wasOnWall;
+    float bank;                                   // koliko bajtova perac jos smije oprati (puni se wash_rate u sekundi)
+    long WashBudget => (long)Mathf.Max(0f, bank);
     Vector3 lastWallHit;
     // koliko si ocistio u zadnjoj minuti (za procjenu "koliko treba za cijeli parking", F3)
     readonly float[] perSecond = new float[60];
@@ -216,6 +218,9 @@ public class PlayerWasher : MonoBehaviour
         hiss.pitch = (turbo ? 1.15f : 1f) + Random.Range(-0.01f, 0.01f);
         if (turbo != turboLook) SetTurboLook(turbo);
         core.enabled = outer.enabled = on;
+        // perac ima brzinu: svake sekunde smije skinuti najvise wash_rate (turbo brze). kad mases prebrzo, ostaju trake
+        float rate = Mathf.Max(1f, game.Settings.wash_rate) * DirtMap.Unit * (turbo ? Mathf.Clamp(game.Settings.turbo_width, 100f, 500f) / 100f : 1f);
+        bank = Mathf.Min(bank + rate * Time.deltaTime, rate * 0.25f);
 
         if (on)
         {
@@ -232,7 +237,9 @@ public class PlayerWasher : MonoBehaviour
             {
                 float r = 0.45f + game.Power * 0.05f;
                 if (turbo) r *= Mathf.Clamp(game.Settings.turbo_width, 100f, 500f) / 100f;
-                float got = wasOnGround ? game.Dirt.WashLine(lastHit, end, r) : game.Dirt.Wash(end, r);
+                long bytes = wasOnGround ? game.Dirt.WashLine(lastHit, end, r, WashBudget) : game.Dirt.Wash(end, r, 1f, WashBudget);
+                bank -= bytes;
+                float got = bytes / (float)DirtMap.Unit;
                 got += game.BlastTrash(end, transform.position);
                 cleaned += got;
                 lastHit = end;
@@ -250,7 +257,9 @@ public class PlayerWasher : MonoBehaviour
             {
                 float r = 0.45f + game.Power * 0.05f;
                 if (turbo) r *= Mathf.Clamp(game.Settings.turbo_width, 100f, 500f) / 100f;
-                cleaned += game.WallsRef.Wash(end, r, lastWallHit, wasOnWall);
+                long wb = game.WallsRef.Wash(end, r, lastWallHit, wasOnWall, WashBudget);
+                bank -= wb;
+                cleaned += wb / (float)DirtMap.Unit;
                 lastWallHit = end;
                 Fx.Burst(splash, end, 4, 2.5f, 1.5f, wh.normal * 2.5f);
                 if (Random.value < 0.5f) Fx.Burst(mist, end, 1, 0.8f, 0.6f);

@@ -219,14 +219,15 @@ public class Walls : MonoBehaviour
     }
 
     // pranje mlazom: tocka na zidu (iz Physics.Raycast). vraca ocisceno u jedinicama brojaca
-    public float Wash(Vector3 hit, float radius, Vector3 last, bool continued)
+    // vraca ocisceno u bajtovima, najvise "budget"
+    public long Wash(Vector3 hit, float radius, Vector3 last, bool continued, long budget)
     {
         float u = NearestU(hit, out _);
         var a = MapPos(u, hit.y);
-        if (!continued) return Map.Wash(a, radius) / (float)DirtMap.Unit;
+        if (!continued) return Map.Wash(a, radius, 1f, budget);
         float ul = NearestU(last, out _);
-        if (Mathf.Abs(ul - u) > 3f) return Map.Wash(a, radius) / (float)DirtMap.Unit;
-        return Map.WashLine(MapPos(ul, last.y), a, radius);
+        if (Mathf.Abs(ul - u) > 3f) return Map.Wash(a, radius, 1f, budget);
+        return Map.WashLine(MapPos(ul, last.y), a, radius, budget);
     }
 
     // stavi TOCNO "units" blata na zid najblize tocki "near" (u sirini oko 20 m). vraca bajtove koji nisu stali

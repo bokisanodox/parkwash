@@ -68,6 +68,15 @@
       "default": 5
     },
     {
+      "id": "wash_rate",
+      "name": "Washer speed: max dirt cleaned per second (game pace)",
+      "type": "number",
+      "min": 100,
+      "max": 20000,
+      "step": 50,
+      "default": 1100
+    },
+    {
       "id": "bag_dirt",
       "name": "Dirt added by one trash bag",
       "type": "number",

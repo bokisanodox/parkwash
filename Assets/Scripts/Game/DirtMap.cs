@@ -340,6 +340,16 @@ public class DirtMap
     }
 
     // potez od a do b, da ne ostanu rupe kad brzo mices mlaz
+    // isto, ali najvise "budget" bajtova (perac ima ogranicenu brzinu): kad ponestane, ostatak poteza ostane prljav
+    public long WashLine(Vector3 a, Vector3 b, float radiusM, long budget)
+    {
+        float dist = Vector3.Distance(a, b);
+        int steps = Mathf.Max(1, Mathf.CeilToInt(dist / (radiusM * 0.4f)));
+        long total = 0;
+        for (int s = 1; s <= steps && budget - total > 0; s++) total += Wash(Vector3.Lerp(a, b, s / (float)steps), radiusM, 1f, budget - total);
+        return total;
+    }
+
     public float WashLine(Vector3 a, Vector3 b, float radiusM)
     {
         float dist = Vector3.Distance(a, b);

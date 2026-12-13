@@ -10,7 +10,8 @@ public class ParkingGame : MonoBehaviour
     [System.Serializable]
     public class Cfg
     {
-        public float power = 5;            // jacina peraca
+        public float power = 5;
+        public float wash_rate = 1100;     // koliko blata perac najvise opere u sekundi (tempo igre)            // jacina peraca
         public float bag_dirt = 5000;      // tocno koliko doda jedna vreca (zajedno sa smecem iz nje)
         public float truck_dirt = 250000;  // tocno koliko doda jedan kamion
         public float heli_dirt = 1000000;  // tocno koliko doda jedan helikopter
@@ -134,6 +135,7 @@ public class ParkingGame : MonoBehaviour
         var c = Tikkit.Settings<Cfg>();
         if (c != null) cfg = c;
         if (cfg.power <= 0) cfg.power = 5;
+        if (cfg.wash_rate <= 0) cfg.wash_rate = 1100;
         cfg.bag_dirt = Mathf.Max(0, Mathf.Round(cfg.bag_dirt));
         cfg.truck_dirt = Mathf.Max(0, Mathf.Round(cfg.truck_dirt));
         cfg.car_dirt = Mathf.Max(0, Mathf.Round(cfg.car_dirt));
