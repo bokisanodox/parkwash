@@ -24,6 +24,7 @@ public class ParkingGame : MonoBehaviour
         public float save_seconds = 60;       // koliko vremena gledatelji imaju za SAVE kad padne meteor
         public float jail_seconds = 20;       // zatvor: sekundi po giftu (zbraja se)
         public float hold_seconds = 30;       // koliko dugo parking mora ostati cist za pobjedu
+        public float results_seconds = 15;   // koliko stoji ekran s rezultatima nakon pobjede
         public bool show_wins = true;         // broj pobjeda ispod brojaca     // tocno koliko ocisti jedan vatrogasni kamion  // tocno koliko ocisti jedan robot
         public float counter_size = 60;    // brojac: velicina u %
         public float counter_x = 50;       // brojac: vodoravno, 0 = lijevo, 100 = desno
@@ -148,6 +149,7 @@ public class ParkingGame : MonoBehaviour
         if (cfg.save_seconds <= 0) cfg.save_seconds = 60;
         if (cfg.jail_seconds < 0) cfg.jail_seconds = 0;
         if (cfg.hold_seconds <= 0) cfg.hold_seconds = 30;
+        if (cfg.results_seconds < 3) cfg.results_seconds = 15;
         if (cfg.counter_size <= 0) cfg.counter_size = 60;
         if (cfg.counter_title == null) cfg.counter_title = "";
         if (fps != null) fps.show = cfg.show_fps;

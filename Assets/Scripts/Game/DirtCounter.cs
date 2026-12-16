@@ -158,7 +158,7 @@ public class DirtCounter : MonoBehaviour
 
     public void Cleaned(string who, float amount)
     {
-        if (string.IsNullOrEmpty(who)) { lastPlayerClean = Time.time; return; }   // ti peres: samo zeleni brojac
+        if (string.IsNullOrEmpty(who)) { lastPlayerClean = Time.time; if (Board != null) Board.AddYou((long)System.Math.Round(amount)); return; }   // ti peres: samo zeleni brojac
         if (Board != null) Board.AddClean(who, (long)System.Math.Round(amount));
         Push(who, (long)System.Math.Round(amount), false);
     }

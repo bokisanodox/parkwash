@@ -333,6 +333,15 @@
       "default": 30
     },
     {
+      "id": "results_seconds",
+      "name": "Results screen after a win: seconds",
+      "type": "number",
+      "min": 5,
+      "max": 120,
+      "step": 1,
+      "default": 15
+    },
+    {
       "id": "show_wins",
       "name": "Show number of wins under the counter",
       "type": "toggle",

@@ -7,7 +7,10 @@ using UnityEngine;
 public class WinHold : MonoBehaviour
 {
     ParkingGame game;
-    bool holding, celebrating;
+    RoundResults results;
+    const float WinTextTime = 2.5f;   // YOU WIN, pa ekran s rezultatima
+    bool holding, celebrating, resultsUp;
+    RoundResults.Snapshot snap;
     float holdFrom, winAt, brokeAt = -10f;
     readonly List<ParticleSystem> fireworks = new List<ParticleSystem>();
     float nextFirework;
@@ -20,6 +23,7 @@ public class WinHold : MonoBehaviour
     public void Init(ParkingGame g)
     {
         game = g;
+        results = gameObject.AddComponent<RoundResults>();
         var cols = new[] { new Color(1f, 0.85f, 0.2f), new Color(1f, 0.35f, 0.7f), new Color(0.3f, 0.9f, 1f), new Color(0.45f, 1f, 0.4f), new Color(1f, 0.45f, 0.2f) };
         foreach (var c in cols) fireworks.Add(Fx.System("firework", c, Color.Lerp(c, Color.white, 0.5f), 0.55f, 1.6f, 0.35f, 800));
     }
@@ -43,11 +47,19 @@ public class WinHold : MonoBehaviour
                 c.rot += c.spin * Time.deltaTime;
                 if (c.p.y > lastVh - lastOy + 60f) confetti.RemoveAt(i);
             }
-            if (t > 7.5f)
+            if (!resultsUp && t > WinTextTime && snap != null)
+            {
+                resultsUp = true;
+                results.Show(snap, Mathf.Max(3f, game.Settings.results_seconds));
+            }
+            if (t > WinTextTime + Mathf.Max(3f, game.Settings.results_seconds))
             {
                 celebrating = false;
+                resultsUp = false;
+                results.Hide();
                 confetti.Clear();
                 game.DayFill();
+                game.Counter.Board.RoundStart = Time.time;
                 game.Show("NEW DAY, NEW MUD", 3f);
             }
             return;
@@ -75,7 +87,21 @@ public class WinHold : MonoBehaviour
         celebrating = true;
         winAt = Time.time;
         game.Wins = game.Wins + 1;
-        game.Counter.Board.Clear();
+        var b = game.Counter.Board;
+        snap = new RoundResults.Snapshot
+        {
+            helpers = b.TopList(false, 5),
+            dirty = b.TopList(true, 5),
+            dirtAdded = b.TotalDirt,
+            chatCleaned = b.TotalChatClean,
+            youCleaned = b.YouCleaned,
+            seconds = Time.time - b.RoundStart,
+            round = game.Wins,
+            wins = game.Wins,
+            showWins = game.Settings.show_wins,
+        };
+        resultsUp = false;
+        b.Clear();
         AudioSource.PlayClipAtPoint(Fx.Fanfare(), game.PlayerEye.position, 1f);
         Tikkit.Say("WE WON! The parking lot stayed clean! Win #" + game.Wins);
         for (int i = 0; i < 160; i++)
@@ -153,6 +179,7 @@ public class WinHold : MonoBehaviour
                 GUI.matrix = old;
             }
             float t = Time.time - winAt;
+            if (t > WinTextTime) { GUI.matrix = Matrix4x4.identity; return; }
             float k = t < 0.4f ? Mathf.Lerp(0.3f, 1.15f, t / 0.4f) : 1f + Mathf.Sin(Time.time * 4f) * 0.04f;
             big.fontSize = Mathf.RoundToInt(150 * k);
             Hud.Outlined(new Rect(0, 330, vw, 180), "YOU WIN!", big, new Color(1f, 0.85f, 0.25f), 1f, 11f);

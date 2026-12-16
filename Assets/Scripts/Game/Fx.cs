@@ -272,6 +272,22 @@ public static class Fx
         return chimeClip = Make("chime", d);
     }
 
+    // kratki "tik" kad red uleti na ekranu s rezultatima
+    static AudioClip tickClip;
+    public static AudioClip Tick()
+    {
+        if (tickClip != null) return tickClip;
+        int rate = 44100, n = (int)(rate * 0.12f);
+        var d = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)rate;
+            float f = Mathf.Lerp(1800f, 900f, t / 0.12f);
+            d[i] = (Mathf.Sin(2 * Mathf.PI * f * t) * 0.5f + Mathf.Sin(2 * Mathf.PI * f * 2.5f * t) * 0.15f) * Mathf.Exp(-t * 45f);
+        }
+        return tickClip = Make("tick", d);
+    }
+
     // vatromet: pucanj
     public static AudioClip Pop()
     {

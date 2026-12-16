@@ -27,10 +27,26 @@ public class Leaderboard : MonoBehaviour
     {
         game = g;
         font = Resources.Load<Font>("CounterFont");
+        RoundStart = Time.time;
     }
 
     public void AddDirt(string who, long units) => Add(dirtied, who, units);
     public void AddClean(string who, long units) => Add(cleaned, who, units);
+
+    // za ekran na kraju runde
+    public long YouCleaned { get; private set; }
+    public float RoundStart { get; set; }
+    public void AddYou(long units) { if (units > 0) YouCleaned += units; }
+    public long TotalDirt { get { long t = 0; foreach (var v in dirtied.Values) t += v; return t; } }
+    public long TotalChatClean { get { long t = 0; foreach (var v in cleaned.Values) t += v; return t; } }
+    // top n, najveci prvi (dirt = tko je prljao, inace tko je cistio)
+    public List<KeyValuePair<string, long>> TopList(bool dirt, int n)
+    {
+        var all = new List<KeyValuePair<string, long>>(dirt ? dirtied : cleaned);
+        all.Sort((a, b) => b.Value.CompareTo(a.Value));
+        if (all.Count > n) all.RemoveRange(n, all.Count - n);
+        return all;
+    }
 
     void Add(Dictionary<string, long> d, string who, long units)
     {
@@ -44,6 +60,7 @@ public class Leaderboard : MonoBehaviour
     {
         dirtied.Clear();
         cleaned.Clear();
+        YouCleaned = 0;
         changed = true;
     }
 
