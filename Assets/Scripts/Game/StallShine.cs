@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// "bling": kad parking mjesto postane skoro cisto (ispod 2% prljavih piksela), zasvjetluca,
-// zazvoni i iskoci CLEAN!. mjesto mora prije biti stvarno prljavo (barem 10%), da ne zvoni samo od sebe.
-// brojac (DIRT LEFT) se ne mijenja, ovo je samo efekt.
+// "bling": kad parking mjesto postane skoro cisto (ispod 2% prljavih piksela), ostatak blata nestane,
+// zasvjetluca, zazvoni i iskoci CLEAN!. mjesto mora prije biti stvarno prljavo (barem 10%), da ne zvoni samo od sebe.
+// ostatak se TOCNO oduzme od DIRT LEFT (kao da si ga oprao).
 // zvono je sve vise ako cistis mjesta jedno za drugim (combo)
 public class StallShine : MonoBehaviour
 {
@@ -48,6 +48,9 @@ public class StallShine : MonoBehaviour
             else if (armed[i] && f < CleanBelow)
             {
                 armed[i] = false;
+                // ostatak blata na mjestu odmah nestane (racuna se kao da si ga ti oprao)
+                long rest = game.Dirt.ClearRect(ParkingWorld.StallPos(i), StallX, StallZ);
+                if (rest > 0) game.Counter.Cleaned("", rest / (float)DirtMap.Unit);
                 // puno odjednom (npr. clean all): samo par efekata, ostala tiho
                 if (Time.time >= nextAllowed) { Bling(i); nextAllowed = Time.time + 0.15f; }
             }

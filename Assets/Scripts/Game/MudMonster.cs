@@ -214,7 +214,7 @@ public class MudMonster : MonoBehaviour
     void Place(Vector3 at, float spread, long units, float splat)
     {
         if (units <= 0) return;
-        game.AddDirtExact(at, spread, units, splat);
+        game.AddDirtFast(at, units, splat);
         game.Counter.Added(who, units);
     }
 

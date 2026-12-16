@@ -556,6 +556,15 @@ public class ParkingGame : MonoBehaviour
 
     // stavi TOCNO "units" prljavstine oko tocke (do "spread" m), ostatak bilo gdje na parkingu,
     // a ako je cijeli parking pun, ceka i vrati se cim se nesto ocisti. brojac skoci tocno za units
+    // brzo i TOCNO: par mrlja oko tocke, sto ne stane ide u blato koje ceka (pada polako po parkingu)
+    public void AddDirtFast(Vector3 center, long units, float radius)
+    {
+        if (units <= 0) return;
+        long bytes = units * DirtMap.Unit;
+        bytes -= Dirt.SplatFast(Dirt.Clamp(center, 0.5f), radius, bytes);
+        overflowBytes += bytes;
+    }
+
     public void AddDirtExact(Vector3 center, float spread, long units, float splatRadius)
     {
         if (units <= 0) return;

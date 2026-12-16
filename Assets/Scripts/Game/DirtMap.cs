@@ -458,6 +458,40 @@ public class DirtMap
         return mud[y * W + x];
     }
 
+    // pocisti sve u pravokutniku (parking mjesto). vraca TOCNO koliko je skinuto
+    public long ClearRect(Vector3 center, float sx, float sz)
+    {
+        var a = ToPx(center - new Vector3(sx / 2f, 0, sz / 2f));
+        var b = ToPx(center + new Vector3(sx / 2f, 0, sz / 2f));
+        int x0 = Mathf.Clamp((int)a.x, 0, W - 1), x1 = Mathf.Clamp((int)b.x, 0, W - 1);
+        int y0 = Mathf.Clamp((int)a.y, 0, H - 1), y1 = Mathf.Clamp((int)b.y, 0, H - 1);
+        long got = 0;
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+            {
+                int m = y * W + x;
+                int o = mud[m];
+                if (o == 0) continue;
+                Set(m, 0);
+                got += o;
+            }
+        sum -= got;
+        if (got > 0) MarkDirty(x0, x1, y0, y1);
+        return got;
+    }
+
+    // brzo stavi blato oko tocke (debeli slojevi dozvoljeni), najvise "budget". vraca koliko je stavljeno
+    public long SplatFast(Vector3 world, float radiusM, long budget)
+    {
+        long got = 0;
+        for (int k = 0; k < 10 && got < budget; k++)
+        {
+            var off = Random.insideUnitCircle * radiusM * 0.8f;
+            got += Splat(world + new Vector3(off.x, 0, off.y), radiusM * Random.Range(0.6f, 1f), 900f, 0.5f, budget - got, MaxPerPixel);
+        }
+        return got;
+    }
+
     // koliki dio pravokutnika (sredina, sirina x, duzina z u metrima) ima blata, 0..1
     public float DirtyFraction(Vector3 center, float sx, float sz)
     {
