@@ -321,6 +321,24 @@
       "default": 25
     },
     {
+      "id": "cars_dirt",
+      "name": "Start of the day: exact dirt on the parked cars",
+      "type": "number",
+      "min": 0,
+      "max": 10000000,
+      "step": 1000,
+      "default": 100000
+    },
+    {
+      "id": "car_share",
+      "name": "% of every gift's dirt that lands on the parked cars",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "default": 10
+    },
+    {
       "id": "save_seconds",
       "name": "Time to send Save when the meteor falls (seconds)",
       "type": "number",

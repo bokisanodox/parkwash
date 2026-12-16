@@ -21,6 +21,8 @@ public class ParkingGame : MonoBehaviour
         public float day_dirt = 1000000;      // novi dan: TOCNO toliko na parkingu (blato + smece)
         public float wall_dirt = 500000;      // novi dan: TOCNO toliko na zidu
         public float wall_share = 25;         // % svakog gifta koji ide na zid
+        public float cars_dirt = 100000;      // novi dan: TOCNO toliko na autima koji stalno stoje
+        public float car_share = 10;          // % svakog gifta koji ide na aute
         public float save_seconds = 60;       // koliko vremena gledatelji imaju za SAVE kad padne meteor
         public float jail_seconds = 20;       // zatvor: sekundi po giftu (zbraja se)
         public float hold_seconds = 30;       // koliko dugo parking mora ostati cist za pobjedu
@@ -55,8 +57,10 @@ public class ParkingGame : MonoBehaviour
     public DirtMap Dirt { get; private set; }
     // ono sto pise na brojacu: blato + smece
     // tocno: blato na parkingu + smece + ono sto jos ceka mjesto (kad je parking pun)
-    public float DirtLeft => (float)(System.Math.Ceiling((Dirt.SumBytes + overflowBytes + (walls != null ? walls.Map.SumBytes : 0)) / (double)DirtMap.Unit) + liveTrash * (double)TrashValue);
-    public bool AllClean => Dirt.SumBytes == 0 && overflowBytes == 0 && liveTrash == 0 && (walls == null || walls.Map.SumBytes == 0);
+    public float DirtLeft => (float)(System.Math.Ceiling((Dirt.SumBytes + overflowBytes + (walls != null ? walls.Map.SumBytes : 0) + CarBytes) / (double)DirtMap.Unit) + liveTrash * (double)TrashValue);
+    public bool AllClean => Dirt.SumBytes == 0 && overflowBytes == 0 && liveTrash == 0 && (walls == null || walls.Map.SumBytes == 0) && CarBytes == 0;
+    readonly List<CarMud> carMuds = new List<CarMud>();
+    public long CarBytes { get { long t = 0; foreach (var c in carMuds) if (c != null) t += c.SumBytes; return t; } }
     public Walls WallsRef => walls;
     public Cutscene Cut => cutscene;
     public ParticleSystem MudFx => mudFx;
@@ -148,6 +152,8 @@ public class ParkingGame : MonoBehaviour
         cfg.day_dirt = Mathf.Max(0, Mathf.Round(cfg.day_dirt));
         cfg.wall_dirt = Mathf.Max(0, Mathf.Round(cfg.wall_dirt));
         cfg.wall_share = Mathf.Clamp(cfg.wall_share, 0f, 100f);
+        cfg.cars_dirt = Mathf.Max(0, Mathf.Round(cfg.cars_dirt));
+        cfg.car_share = Mathf.Clamp(cfg.car_share, 0f, 100f - cfg.wall_share);
         if (cfg.save_seconds <= 0) cfg.save_seconds = 60;
         if (cfg.jail_seconds < 0) cfg.jail_seconds = 0;
         if (cfg.hold_seconds <= 0) cfg.hold_seconds = 30;
@@ -202,6 +208,9 @@ public class ParkingGame : MonoBehaviour
             car.transform.SetParent(world, true);
             cars.Add(car);
             fixedCarSpots.Add(ParkingWorld.StallPos(stall));
+            var cm = car.gameObject.AddComponent<CarMud>();
+            cm.Init();
+            carMuds.Add(cm);
         }
         ParkingWorld.Bake();   // sve sto stoji spoji u par velikih meshova
 
@@ -389,7 +398,7 @@ public class ParkingGame : MonoBehaviour
         if (Time.time > nextProgress)
         {
             nextProgress = Time.time + 0.25f;
-            float day = Mathf.Max(1f, cfg.day_dirt + cfg.wall_dirt);
+            float day = Mathf.Max(1f, cfg.day_dirt + cfg.wall_dirt + cfg.cars_dirt);
             Tikkit.Progress(1f - DirtLeft / day, "dirt left " + DirtCounter.Fmt(DirtLeft));
         }
     }
@@ -573,6 +582,34 @@ public class ParkingGame : MonoBehaviour
         for (int n = 0; n < pieces; n++) { int before = liveTrash; SpawnTrash(Dirt.RandomPoint(1f)); if (liveTrash > before) made++; }
         FillLot((lot - made * (long)TrashValue) * DirtMap.Unit);
         if (walls != null) walls.Fill((long)cfg.wall_dirt);
+        FillCars((long)cfg.cars_dirt);
+    }
+
+    // TOCNO "units" po svim autima koji stalno stoje (podjednako, ostatak na prve). sto ne stane ide na parking
+    void FillCars(long units)
+    {
+        foreach (var c in carMuds) c.Clear();
+        if (carMuds.Count == 0) { overflowBytes += units * DirtMap.Unit; return; }
+        long bytes = units * DirtMap.Unit;
+        long each = bytes / carMuds.Count, extra = bytes % carMuds.Count;
+        for (int i = 0; i < carMuds.Count; i++)
+            overflowBytes += carMuds[i].AddExact(each + (i < extra ? 1 : 0));
+    }
+
+    // TOCNO "units" na aute blizu tocke: najblizi auto, sto ne stane ide na parking
+    public void PutOnCars(Vector3 near, long units)
+    {
+        if (units <= 0) return;
+        if (carMuds.Count == 0) { overflowBytes += units * DirtMap.Unit; return; }
+        CarMud best = carMuds[0];
+        float bd = float.MaxValue;
+        foreach (var c in carMuds)
+        {
+            float d = (c.transform.position - near).sqrMagnitude * Random.Range(0.8f, 1.2f);
+            if (d < bd) { bd = d; best = c; }
+        }
+        overflowBytes += best.AddExact(units * DirtMap.Unit);
+        if (mudFx != null) Fx.Burst(mudFx, best.transform.position + Vector3.up * 1.2f, 25, 4f, 3f);
     }
 
     // parking TOCNO na "bytes", ispod auta koji stalno stoje je cisto (tamo se ne vidi)
@@ -606,6 +643,7 @@ public class ParkingGame : MonoBehaviour
         overflowBytes = 0;
         Dirt.Clear();
         if (walls != null) walls.Map.Clear();
+        foreach (var c in carMuds) c.Clear();
         if (shine != null) shine.Rearm();
         var eye = PlayerEye.position;
         AudioSource.PlayClipAtPoint(Fx.Whoosh(), eye, 1f);
@@ -637,22 +675,34 @@ public class ParkingGame : MonoBehaviour
         long lotDay = System.Math.Max(0, (long)cfg.day_dirt - liveTrash * (long)TrashValue) * DirtMap.Unit;
         if (lotNow < lotDay) { overflowBytes = 0; FillLot(lotDay); }
         if (walls != null && walls.Map.SumBytes < (long)cfg.wall_dirt * DirtMap.Unit) walls.Fill((long)cfg.wall_dirt);
+        if (CarBytes < (long)cfg.cars_dirt * DirtMap.Unit) FillCars((long)cfg.cars_dirt);
         return (long)System.Math.Round(DirtLeft - before);
     }
 
-    // dio gifta za zid (u jedinicama), najvise "max"
+    // dio gifta za zid I aute (u jedinicama), najvise "max". PutOnWall ga onda podijeli
+    float WallPct => walls != null ? cfg.wall_share : 0f;
+    float CarPct => carMuds.Count > 0 ? cfg.car_share : 0f;
     public long WallPart(long total, long max)
     {
-        if (walls == null || total <= 0) return 0;
-        long u = (long)System.Math.Round(total * (double)cfg.wall_share / 100.0);
+        if (total <= 0 || WallPct + CarPct <= 0f) return 0;
+        long u = (long)System.Math.Round(total * (double)(WallPct + CarPct) / 100.0);
         return System.Math.Max(0, System.Math.Min(u, max));
     }
 
-    // TOCNO "units" na zid blizu tocke (sto ne stane ceka i vrati se kao i na parkingu)
+    // TOCNO "units": dio na aute (car_share), ostatak na zid blizu tocke (sto ne stane ceka i vrati se kao i na parkingu)
     public void PutOnWall(Vector3 near, long units)
     {
-        if (walls == null || units <= 0) return;
-        overflowBytes += walls.AddExact(near, units);
+        if (units <= 0) return;
+        float all = WallPct + CarPct;
+        if (all <= 0f) { overflowBytes += units * DirtMap.Unit; return; }
+        long carU = (long)System.Math.Round(units * (double)CarPct / all);
+        long wallU = units - carU;
+        PutOnCars(near, carU);
+        if (wallU > 0)
+        {
+            if (walls != null) overflowBytes += walls.AddExact(near, wallU);
+            else overflowBytes += wallU * DirtMap.Unit;
+        }
     }
 
     // zadnja prljava mjesta (parking, zid, smece) za strelice
@@ -663,6 +713,8 @@ public class ParkingGame : MonoBehaviour
         Dirt.DirtySpots(tmpSpots, max, 4f);
         into.AddRange(tmpSpots);
         if (walls != null) { walls.DirtySpots(tmpSpots, 3); into.AddRange(tmpSpots); }
+        int carSpots = 0;
+        foreach (var c in carMuds) { if (carSpots >= 4) break; if (c.DirtiestPoint(out var cp)) { into.Add(cp); carSpots++; } }
         foreach (var t in trash) { if (into.Count >= max + 3) break; if (t != null && !t.Gone) into.Add(t.transform.position); }
     }
 

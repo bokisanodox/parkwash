@@ -242,7 +242,15 @@ public class PlayerWasher : MonoBehaviour
             // zid je ispred tla?
             bool wall = Physics.Raycast(ray, out var wh, reach, 1 << Walls.Layer) && (!ground || wh.distance < d) && game.WallsRef != null;
             if (wall) { ground = false; d = wh.distance; }
-            var end = ground || wall ? ray.GetPoint(d) : ray.GetPoint(reach);
+            // auto ispred svega?
+            CarMud carHit = null;
+            if (Physics.Raycast(ray, out var ch, reach, 1 << CarMud.Layer) && (!(ground || wall) || ch.distance < d))
+            {
+                carHit = ch.collider.GetComponentInParent<CarMud>();
+                if (carHit != null) { ground = false; wall = false; d = ch.distance; }
+            }
+            bool car = carHit != null;
+            var end = ground || wall || car ? ray.GetPoint(d) : ray.GetPoint(reach);
             DrawJet(core, tip.position, end, 0.004f);
             DrawJet(outer, tip.position, end, 0.02f);
             JetDrops(tip.position, end, turbo);
@@ -274,6 +282,15 @@ public class PlayerWasher : MonoBehaviour
                 cleaned += wb / (float)DirtMap.Unit;
                 lastWallHit = end;
                 Impact(end, wh.normal, wh.normal, turbo, wb > 0);
+            }
+            if (car)
+            {
+                float r = 0.45f + game.Power * 0.05f;
+                if (turbo) r *= Mathf.Clamp(game.Settings.turbo_width, 100f, 500f) / 100f;
+                long cb = carHit.Wash(end, r, WashBudget);
+                bank -= cb;
+                cleaned += cb / (float)DirtMap.Unit;
+                Impact(end, ch.normal, ch.normal, turbo, cb > 0);
             }
             wasOnGround = ground;
             wasOnWall = wall;
