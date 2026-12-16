@@ -79,6 +79,15 @@
   ],
   "settings": [
     {
+      "id": "music_volume",
+      "name": "Background music volume (0 = off)",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "default": 30
+    },
+    {
       "id": "power",
       "name": "Washer power",
       "type": "number",

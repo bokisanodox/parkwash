@@ -23,6 +23,7 @@ public class ParkingGame : MonoBehaviour
         public float wall_share = 25;         // % svakog gifta koji ide na zid
         public float cars_dirt = 100000;      // novi dan: TOCNO toliko na autima koji stalno stoje
         public float car_share = 10;          // % svakog gifta koji ide na aute
+        public float music_volume = 30;       // pozadinska glazba 0..100 (0 = ugaseno)
         public float rain_seconds = 30;       // koliko pada jedna kisa
         public float rain_clean = 100000;     // TOCNO koliko ocisti jedna kisa
         public float save_seconds = 60;       // koliko vremena gledatelji imaju za SAVE kad padne meteor
@@ -268,6 +269,7 @@ public class ParkingGame : MonoBehaviour
         shine.Init(this);
         rain = gameObject.AddComponent<Rain>();
         rain.Init(this);
+        gameObject.AddComponent<BackgroundMusic>().Init(this);
     }
 
     // sunce i ambijent: svijetlo, toplo podnevno svjetlo
