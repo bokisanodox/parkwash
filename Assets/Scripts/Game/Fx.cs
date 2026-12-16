@@ -272,6 +272,25 @@ public static class Fx
         return chimeClip = Make("chime", d);
     }
 
+    // "ding" kad je parking mjesto cisto: zvono, dva tona
+    static AudioClip dingClip;
+    public static AudioClip Ding()
+    {
+        if (dingClip != null) return dingClip;
+        int rate = 44100, n = (int)(rate * 1.1f);
+        var d = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)rate;
+            float v = Mathf.Sin(2 * Mathf.PI * 1318.5f * t) * Mathf.Exp(-t * 5f) * 0.35f
+                    + Mathf.Sin(2 * Mathf.PI * 1975.5f * t) * Mathf.Exp(-t * 7f) * 0.2f
+                    + Mathf.Sin(2 * Mathf.PI * 3951f * t) * Mathf.Exp(-t * 18f) * 0.08f;
+            float attack = Mathf.Clamp01(t / 0.004f);
+            d[i] = Mathf.Clamp(v * attack, -1f, 1f);
+        }
+        return dingClip = Make("ding", d);
+    }
+
     // kratki "tik" kad red uleti na ekranu s rezultatima
     static AudioClip tickClip;
     public static AudioClip Tick()

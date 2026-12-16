@@ -69,6 +69,7 @@ public class ParkingGame : MonoBehaviour
     SaveEvent saveEvent;
     Jail jail;
     WinHold winHold;
+    StallShine shine;
     public Cfg Settings => cfg;
     // turbo perac: koliko jos traje, tko ga je poslao, koliko je ukupno bilo (za traku)
     public float TurboLeft => Mathf.Max(0f, turboUntil - Time.time);
@@ -246,6 +247,8 @@ public class ParkingGame : MonoBehaviour
         jail.Init(this);
         winHold = gameObject.AddComponent<WinHold>();
         winHold.Init(this);
+        shine = gameObject.AddComponent<StallShine>();
+        shine.Init(this);
     }
 
     // sunce i ambijent: svijetlo, toplo podnevno svjetlo
@@ -603,6 +606,7 @@ public class ParkingGame : MonoBehaviour
         overflowBytes = 0;
         Dirt.Clear();
         if (walls != null) walls.Map.Clear();
+        if (shine != null) shine.Rearm();
         var eye = PlayerEye.position;
         AudioSource.PlayClipAtPoint(Fx.Whoosh(), eye, 1f);
         AudioSource.PlayClipAtPoint(Fx.Chime(), eye, 1f);

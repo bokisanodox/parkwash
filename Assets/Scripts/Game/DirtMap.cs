@@ -458,5 +458,21 @@ public class DirtMap
         return mud[y * W + x];
     }
 
+    // koliki dio pravokutnika (sredina, sirina x, duzina z u metrima) ima blata, 0..1
+    public float DirtyFraction(Vector3 center, float sx, float sz)
+    {
+        var a = ToPx(center - new Vector3(sx / 2f, 0, sz / 2f));
+        var b = ToPx(center + new Vector3(sx / 2f, 0, sz / 2f));
+        int x0 = Mathf.Clamp((int)a.x, 0, W - 1), x1 = Mathf.Clamp((int)b.x, 0, W - 1);
+        int y0 = Mathf.Clamp((int)a.y, 0, H - 1), y1 = Mathf.Clamp((int)b.y, 0, H - 1);
+        int dirty = 0, total = 0;
+        for (int y = y0; y <= y1; y++)
+        {
+            int row = y * W;
+            for (int x = x0; x <= x1; x++) { total++; if (mud[row + x] != 0) dirty++; }
+        }
+        return total == 0 ? 0f : dirty / (float)total;
+    }
+
     Vector2 ToPx(Vector3 w) => new Vector2((w.x / size.x + 0.5f) * W, (w.z / size.y + 0.5f) * H);
 }
