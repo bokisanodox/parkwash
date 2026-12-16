@@ -272,6 +272,32 @@ public static class Fx
         return chimeClip = Make("chime", d);
     }
 
+    // kisa: sum koji se vrti u krug (sitne kapi + dublji sum)
+    static AudioClip rainClip;
+    public static AudioClip RainLoop()
+    {
+        if (rainClip != null) return rainClip;
+        int rate = 44100, n = rate * 4;
+        var d = new float[n];
+        var rnd = new global::System.Random(77);
+        float lp = 0, lp2 = 0;
+        for (int i = 0; i < n; i++)
+        {
+            float w = (float)rnd.NextDouble() * 2f - 1f;
+            lp += (w - lp) * 0.5f;
+            lp2 += (w - lp2) * 0.04f;
+            float drop = rnd.NextDouble() < 0.002 ? ((float)rnd.NextDouble() * 2f - 1f) * 0.6f : 0f;
+            d[i] = (lp * 0.25f + lp2 * 0.9f + drop) * 0.6f;
+        }
+        int fade = rate / 5;
+        for (int i = 0; i < fade; i++)
+        {
+            float w = i / (float)fade;
+            d[n - fade + i] = d[n - fade + i] * (1 - w) + d[i] * w;
+        }
+        return rainClip = Make("rain", d);
+    }
+
     // "ding" kad je parking mjesto cisto: zvono, dva tona
     static AudioClip dingClip;
     public static AudioClip Ding()

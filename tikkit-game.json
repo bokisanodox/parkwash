@@ -37,6 +37,11 @@
       "desc": "a fire truck drives around the lot and its water cannon cleans exactly \"Dirt cleaned by one fire truck\" (or all dirt if there is less)"
     },
     {
+      "id": "rain",
+      "name": "Rain",
+      "desc": "it rains for \"Rain seconds\" and slowly washes the parking lot and the cars: exactly \"Dirt cleaned by one rain\" (or all dirt if there is less)"
+    },
+    {
       "id": "reset",
       "name": "Reset (meteor)",
       "desc": "a meteor falls and waits; if nobody sends Save in time, the parking lot and the wall are dirty again like at the start of the day"
@@ -337,6 +342,24 @@
       "max": 100,
       "step": 1,
       "default": 10
+    },
+    {
+      "id": "rain_seconds",
+      "name": "Rain seconds",
+      "type": "number",
+      "min": 5,
+      "max": 300,
+      "step": 5,
+      "default": 30
+    },
+    {
+      "id": "rain_clean",
+      "name": "Dirt cleaned by one rain",
+      "type": "number",
+      "min": 0,
+      "max": 10000000,
+      "step": 1000,
+      "default": 100000
     },
     {
       "id": "save_seconds",

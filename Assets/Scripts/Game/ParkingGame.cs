@@ -23,6 +23,8 @@ public class ParkingGame : MonoBehaviour
         public float wall_share = 25;         // % svakog gifta koji ide na zid
         public float cars_dirt = 100000;      // novi dan: TOCNO toliko na autima koji stalno stoje
         public float car_share = 10;          // % svakog gifta koji ide na aute
+        public float rain_seconds = 30;       // koliko pada jedna kisa
+        public float rain_clean = 100000;     // TOCNO koliko ocisti jedna kisa
         public float save_seconds = 60;       // koliko vremena gledatelji imaju za SAVE kad padne meteor
         public float jail_seconds = 20;       // zatvor: sekundi po giftu (zbraja se)
         public float hold_seconds = 30;       // koliko dugo parking mora ostati cist za pobjedu
@@ -60,6 +62,9 @@ public class ParkingGame : MonoBehaviour
     public float DirtLeft => (float)(System.Math.Ceiling((Dirt.SumBytes + overflowBytes + (walls != null ? walls.Map.SumBytes : 0) + CarBytes) / (double)DirtMap.Unit) + liveTrash * (double)TrashValue);
     public bool AllClean => Dirt.SumBytes == 0 && overflowBytes == 0 && liveTrash == 0 && (walls == null || walls.Map.SumBytes == 0) && CarBytes == 0;
     readonly List<CarMud> carMuds = new List<CarMud>();
+    public IReadOnlyList<CarMud> CarMudList => carMuds;
+    // blato koje ceka da padne na parking: kisa ga smije pokupiti prije nego padne
+    public long TakeOverflow(long max) { long t = System.Math.Min(System.Math.Max(0, max), overflowBytes); overflowBytes -= t; return t; }
     public long CarBytes { get { long t = 0; foreach (var c in carMuds) if (c != null) t += c.SumBytes; return t; } }
     public Walls WallsRef => walls;
     public Cutscene Cut => cutscene;
@@ -74,6 +79,7 @@ public class ParkingGame : MonoBehaviour
     Jail jail;
     WinHold winHold;
     StallShine shine;
+    Rain rain;
     public Cfg Settings => cfg;
     // turbo perac: koliko jos traje, tko ga je poslao, koliko je ukupno bilo (za traku)
     public float TurboLeft => Mathf.Max(0f, turboUntil - Time.time);
@@ -153,6 +159,8 @@ public class ParkingGame : MonoBehaviour
         cfg.wall_dirt = Mathf.Max(0, Mathf.Round(cfg.wall_dirt));
         cfg.wall_share = Mathf.Clamp(cfg.wall_share, 0f, 100f);
         cfg.cars_dirt = Mathf.Max(0, Mathf.Round(cfg.cars_dirt));
+        cfg.rain_clean = Mathf.Max(0, Mathf.Round(cfg.rain_clean));
+        if (cfg.rain_seconds < 1) cfg.rain_seconds = 30;
         cfg.car_share = Mathf.Clamp(cfg.car_share, 0f, 100f - cfg.wall_share);
         if (cfg.save_seconds <= 0) cfg.save_seconds = 60;
         if (cfg.jail_seconds < 0) cfg.jail_seconds = 0;
@@ -258,6 +266,8 @@ public class ParkingGame : MonoBehaviour
         winHold.Init(this);
         shine = gameObject.AddComponent<StallShine>();
         shine.Init(this);
+        rain = gameObject.AddComponent<Rain>();
+        rain.Init(this);
     }
 
     // sunce i ambijent: svijetlo, toplo podnevno svjetlo
@@ -342,6 +352,9 @@ public class ParkingGame : MonoBehaviour
                 break;
             case "free":
                 jail.Free(who);
+                break;
+            case "rain":        // kisa: polako pere cijeli parking
+                rain.Add(who, n);
                 break;
             case "clean_all":   // sve odmah cisto (pa HOLD FOR THE WIN kao inace)
                 CleanAll(who);
