@@ -249,8 +249,16 @@ public class PlayerWasher : MonoBehaviour
                 carHit = ch.collider.GetComponentInParent<CarMud>();
                 if (carHit != null) { ground = false; wall = false; d = ch.distance; }
             }
+            // cudoviste ispred svega?
+            MudMonster monster = null;
+            if (Physics.Raycast(ray, out var mh, reach, 1 << MudMonster.Layer) && (!(ground || wall || carHit != null) || mh.distance < d))
+            {
+                monster = MudMonster.Hit(mh.collider);
+                if (monster != null) { ground = false; wall = false; carHit = null; d = mh.distance; }
+            }
             bool car = carHit != null;
-            var end = ground || wall || car ? ray.GetPoint(d) : ray.GetPoint(reach);
+            bool mon = monster != null;
+            var end = ground || wall || car || mon ? ray.GetPoint(d) : ray.GetPoint(reach);
             DrawJet(core, tip.position, end, 0.004f);
             DrawJet(outer, tip.position, end, 0.02f);
             JetDrops(tip.position, end, turbo);
@@ -282,6 +290,12 @@ public class PlayerWasher : MonoBehaviour
                 cleaned += wb / (float)DirtMap.Unit;
                 lastWallHit = end;
                 Impact(end, wh.normal, wh.normal, turbo, wb > 0);
+            }
+            if (mon)
+            {
+                long mb = monster.Wash(WashBudget, end);
+                bank -= mb;
+                Impact(end, mh.normal, mh.normal, turbo, mb > 0);
             }
             if (car)
             {

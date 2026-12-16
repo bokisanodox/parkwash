@@ -24,6 +24,8 @@ public class ParkingGame : MonoBehaviour
         public float cars_dirt = 100000;      // novi dan: TOCNO toliko na autima koji stalno stoje
         public float car_share = 10;          // % svakog gifta koji ide na aute
         public float music_volume = 30;       // pozadinska glazba 0..100 (0 = ugaseno)
+        public float monster_rate = 20000;    // blatno cudoviste: TOCNO toliko blata u sekundi dok je zivo
+        public float monster_health = 15000;  // koliko pranja treba da ga ubijes (iste jedinice kao blato)
         public float rain_seconds = 30;       // koliko pada jedna kisa
         public float rain_clean = 100000;     // TOCNO koliko ocisti jedna kisa
         public float save_seconds = 60;       // koliko vremena gledatelji imaju za SAVE kad padne meteor
@@ -61,7 +63,7 @@ public class ParkingGame : MonoBehaviour
     // ono sto pise na brojacu: blato + smece
     // tocno: blato na parkingu + smece + ono sto jos ceka mjesto (kad je parking pun)
     public float DirtLeft => (float)(System.Math.Ceiling((Dirt.SumBytes + overflowBytes + (walls != null ? walls.Map.SumBytes : 0) + CarBytes) / (double)DirtMap.Unit) + liveTrash * (double)TrashValue);
-    public bool AllClean => Dirt.SumBytes == 0 && overflowBytes == 0 && liveTrash == 0 && (walls == null || walls.Map.SumBytes == 0) && CarBytes == 0;
+    public bool AllClean => Dirt.SumBytes == 0 && overflowBytes == 0 && liveTrash == 0 && (walls == null || walls.Map.SumBytes == 0) && CarBytes == 0 && !MonsterAlive;
     readonly List<CarMud> carMuds = new List<CarMud>();
     public IReadOnlyList<CarMud> CarMudList => carMuds;
     // blato koje ceka da padne na parking: kisa ga smije pokupiti prije nego padne
@@ -81,6 +83,8 @@ public class ParkingGame : MonoBehaviour
     WinHold winHold;
     StallShine shine;
     Rain rain;
+    MudMonster.Manager monsters;
+    public bool MonsterAlive => monsters != null && monsters.Alive;
     public Cfg Settings => cfg;
     // turbo perac: koliko jos traje, tko ga je poslao, koliko je ukupno bilo (za traku)
     public float TurboLeft => Mathf.Max(0f, turboUntil - Time.time);
@@ -161,6 +165,8 @@ public class ParkingGame : MonoBehaviour
         cfg.wall_share = Mathf.Clamp(cfg.wall_share, 0f, 100f);
         cfg.cars_dirt = Mathf.Max(0, Mathf.Round(cfg.cars_dirt));
         cfg.rain_clean = Mathf.Max(0, Mathf.Round(cfg.rain_clean));
+        cfg.monster_rate = Mathf.Max(0, Mathf.Round(cfg.monster_rate));
+        if (cfg.monster_health < 1) cfg.monster_health = 15000;
         if (cfg.rain_seconds < 1) cfg.rain_seconds = 30;
         cfg.car_share = Mathf.Clamp(cfg.car_share, 0f, 100f - cfg.wall_share);
         if (cfg.save_seconds <= 0) cfg.save_seconds = 60;
@@ -270,6 +276,7 @@ public class ParkingGame : MonoBehaviour
         rain = gameObject.AddComponent<Rain>();
         rain.Init(this);
         gameObject.AddComponent<BackgroundMusic>().Init(this);
+        monsters = new MudMonster.Manager(this);
     }
 
     // sunce i ambijent: svijetlo, toplo podnevno svjetlo
@@ -354,6 +361,9 @@ public class ParkingGame : MonoBehaviour
                 break;
             case "free":
                 jail.Free(who);
+                break;
+            case "mud_monster": // blatno cudoviste: pljuje blato dok ga ne operes
+                monsters.Add(who, n);
                 break;
             case "rain":        // kisa: polako pere cijeli parking
                 rain.Add(who, n);

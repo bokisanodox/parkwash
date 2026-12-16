@@ -32,6 +32,11 @@
       "desc": "a helicopter flies over and dumps exactly \"Dirt added by one helicopter\" across the parking lot"
     },
     {
+      "id": "mud_monster",
+      "name": "Mud monster",
+      "desc": "a big mud mountain with eyes walks around and spits mud: exactly \"Mud monster: dirt per second\" for as long as it lives. Wash it with the jet to kill it"
+    },
+    {
       "id": "fire_truck",
       "name": "Fire truck",
       "desc": "a fire truck drives around the lot and its water cannon cleans exactly \"Dirt cleaned by one fire truck\" (or all dirt if there is less)"
@@ -369,6 +374,24 @@
       "max": 10000000,
       "step": 1000,
       "default": 100000
+    },
+    {
+      "id": "monster_rate",
+      "name": "Mud monster: dirt per second",
+      "type": "number",
+      "min": 0,
+      "max": 1000000,
+      "step": 1000,
+      "default": 20000
+    },
+    {
+      "id": "monster_health",
+      "name": "Mud monster: health (how much washing kills it)",
+      "type": "number",
+      "min": 100,
+      "max": 10000000,
+      "step": 1000,
+      "default": 15000
     },
     {
       "id": "save_seconds",
