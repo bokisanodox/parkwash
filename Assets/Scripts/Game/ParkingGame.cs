@@ -762,6 +762,7 @@ public class ParkingGame : MonoBehaviour
         if (Controls.Digit(8)) Act(new TkAction { action = "save", amount = 1, user = new TkUser { nick = "heartbreak_joey" } });
         if (Controls.Digit(9)) Act(new TkAction { action = "jail", amount = 1, user = new TkUser { nick = "copper" } });
         if (Controls.Digit(0)) Act(new TkAction { action = "free", amount = 1, user = new TkUser { nick = "lawyer" } });
+        if (Controls.TestWin) winHold.TestWin();   // F5: odmah pobjeda + ekran s rezultatima
 
 #endif
     }

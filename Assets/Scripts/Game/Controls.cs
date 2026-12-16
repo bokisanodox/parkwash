@@ -16,6 +16,7 @@ public static class Controls
     public static bool Sprint => K != null && K.leftShiftKey.isPressed;
     public static bool Escape => K != null && K.escapeKey.wasPressedThisFrame;
     public static bool ToggleFps => K != null && K.f3Key.wasPressedThisFrame;
+    public static bool TestWin => K != null && K.f5Key.wasPressedThisFrame;
 
     public static Vector2 Move
     {
@@ -49,6 +50,7 @@ public static class Controls
     public static bool Sprint => Input.GetKey(KeyCode.LeftShift);
     public static bool Escape => Input.GetKeyDown(KeyCode.Escape);
     public static bool ToggleFps => Input.GetKeyDown(KeyCode.F3);
+    public static bool TestWin => Input.GetKeyDown(KeyCode.F5);
     public static Vector2 Move => new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
     public static bool Digit(int n) => Input.GetKeyDown(KeyCode.Alpha0 + n);
 #endif

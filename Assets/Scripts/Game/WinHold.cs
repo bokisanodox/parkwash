@@ -81,6 +81,9 @@ public class WinHold : MonoBehaviour
         if (holding && Time.time - holdFrom >= Mathf.Max(1f, game.Settings.hold_seconds)) Win();
     }
 
+    // samo za probu u editoru (F5)
+    public void TestWin() { if (!celebrating) Win(); }
+
     void Win()
     {
         holding = false;
