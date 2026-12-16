@@ -55,6 +55,21 @@
       "id": "free",
       "name": "Free from jail",
       "desc": "lets the cleaner out of jail right away"
+    },
+    {
+      "id": "clean_all",
+      "name": "Clean all",
+      "desc": "everything (parking lot, wall, trash) is clean right away; then HOLD FOR THE WIN starts as usual. The sender gets all of it on TOP HELPERS"
+    },
+    {
+      "id": "dirty_all",
+      "name": "Dirty all",
+      "desc": "the parking lot and the wall get as dirty as at the start of the day (like the meteor without Save). The sender gets the exact amount added on TOP DIRTY"
+    },
+    {
+      "id": "reset_wins",
+      "name": "Reset wins",
+      "desc": "sets the WINS counter back to 0"
     }
   ],
   "settings": [
@@ -340,6 +355,15 @@
       "max": 120,
       "step": 1,
       "default": 15
+    },
+    {
+      "id": "win_goal",
+      "name": "Wins goal: big celebration at this many wins, then back to 0 (0 = no goal)",
+      "type": "number",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "default": 5
     },
     {
       "id": "show_wins",

@@ -9,7 +9,8 @@ public class WinHold : MonoBehaviour
     ParkingGame game;
     RoundResults results;
     const float WinTextTime = 2.5f;   // YOU WIN, pa ekran s rezultatima
-    bool holding, celebrating, resultsUp;
+    bool holding, celebrating, resultsUp, challenge;
+    float TextTime => challenge ? 5.5f : WinTextTime;
     RoundResults.Snapshot snap;
     float holdFrom, winAt, brokeAt = -10f;
     readonly List<ParticleSystem> fireworks = new List<ParticleSystem>();
@@ -33,10 +34,17 @@ public class WinHold : MonoBehaviour
         if (celebrating)
         {
             float t = Time.time - winAt;
-            if (t < 5.5f && Time.time > nextFirework)
+            if (t < (challenge ? 9f : 5.5f) && Time.time > nextFirework)
             {
-                nextFirework = Time.time + Random.Range(0.25f, 0.5f);
+                nextFirework = Time.time + (challenge ? Random.Range(0.1f, 0.25f) : Random.Range(0.25f, 0.5f));
                 Firework();
+            }
+            if (challenge && t > 2.6f && !secondFanfare)
+            {
+                secondFanfare = true;
+                AudioSource.PlayClipAtPoint(Fx.Fanfare(), game.PlayerEye.position, 1f);
+                AudioSource.PlayClipAtPoint(Fx.Chime(), game.PlayerEye.position, 1f);
+                AddConfetti(220);
             }
             for (int i = confetti.Count - 1; i >= 0; i--)
             {
@@ -47,14 +55,15 @@ public class WinHold : MonoBehaviour
                 c.rot += c.spin * Time.deltaTime;
                 if (c.p.y > lastVh - lastOy + 60f) confetti.RemoveAt(i);
             }
-            if (!resultsUp && t > WinTextTime && snap != null)
+            if (!resultsUp && t > TextTime && snap != null)
             {
                 resultsUp = true;
                 results.Show(snap, Mathf.Max(3f, game.Settings.results_seconds));
             }
-            if (t > WinTextTime + Mathf.Max(3f, game.Settings.results_seconds))
+            if (t > TextTime + Mathf.Max(3f, game.Settings.results_seconds))
             {
                 celebrating = false;
+                if (challenge) { game.Wins = 0; challenge = false; }   // cilj ispunjen: ispocetka 0/5
                 resultsUp = false;
                 results.Hide();
                 confetti.Clear();
@@ -90,6 +99,8 @@ public class WinHold : MonoBehaviour
         celebrating = true;
         winAt = Time.time;
         game.Wins = game.Wins + 1;
+        challenge = game.WinGoal > 0 && game.Wins >= game.WinGoal;
+        secondFanfare = false;
         var b = game.Counter.Board;
         snap = new RoundResults.Snapshot
         {
@@ -101,13 +112,21 @@ public class WinHold : MonoBehaviour
             seconds = Time.time - b.RoundStart,
             round = game.Wins,
             wins = game.Wins,
+            winsText = game.WinsText,
             showWins = game.Settings.show_wins,
         };
         resultsUp = false;
         b.Clear();
         AudioSource.PlayClipAtPoint(Fx.Fanfare(), game.PlayerEye.position, 1f);
-        Tikkit.Say("WE WON! The parking lot stayed clean! Win #" + game.Wins);
-        for (int i = 0; i < 160; i++)
+        Tikkit.Say(challenge ? "CHALLENGE COMPLETE! " + game.WinsText + " wins!" : "WE WON! The parking lot stayed clean! Win " + game.WinsText);
+        AddConfetti(challenge ? 300 : 160);
+    }
+
+    bool secondFanfare;
+
+    void AddConfetti(int count)
+    {
+        for (int i = 0; i < count; i++)
         {
             float sw = lastVw;
             confetti.Add(new Confetti
@@ -182,12 +201,25 @@ public class WinHold : MonoBehaviour
                 GUI.matrix = old;
             }
             float t = Time.time - winAt;
-            if (t > WinTextTime) { GUI.matrix = Matrix4x4.identity; return; }
+            if (t > TextTime) { GUI.matrix = Matrix4x4.identity; return; }
             float k = t < 0.4f ? Mathf.Lerp(0.3f, 1.15f, t / 0.4f) : 1f + Mathf.Sin(Time.time * 4f) * 0.04f;
-            big.fontSize = Mathf.RoundToInt(150 * k);
-            Hud.Outlined(new Rect(0, 330, vw, 180), "YOU WIN!", big, new Color(1f, 0.85f, 0.25f), 1f, 11f);
-            mid.fontSize = 64;
-            Hud.Outlined(new Rect(0, 520, vw, 80), "WIN #" + game.Wins, mid, Color.white, 1f, 5f);
+            if (challenge)
+            {
+                // cilj ispunjen: dva reda, zlatno-zeleno pulsiranje
+                var gold = Color.Lerp(new Color(1f, 0.85f, 0.25f), new Color(0.3f, 1f, 0.45f), 0.5f + 0.5f * Mathf.Sin(Time.time * 6f));
+                big.fontSize = Mathf.RoundToInt(140 * k);
+                Hud.Outlined(new Rect(0, 250, vw, 170), "CHALLENGE", big, gold, 1f, 11f);
+                Hud.Outlined(new Rect(0, 410, vw, 170), "COMPLETE!", big, gold, 1f, 11f);
+                mid.fontSize = 72;
+                Hud.Outlined(new Rect(0, 600, vw, 90), game.WinsText + " WINS", mid, Color.white, 1f, 5f);
+            }
+            else
+            {
+                big.fontSize = Mathf.RoundToInt(150 * k);
+                Hud.Outlined(new Rect(0, 330, vw, 180), "YOU WIN!", big, new Color(1f, 0.85f, 0.25f), 1f, 11f);
+                mid.fontSize = 64;
+                Hud.Outlined(new Rect(0, 520, vw, 80), "WINS " + game.WinsText, mid, Color.white, 1f, 5f);
+            }
         }
         else if (broke)
         {

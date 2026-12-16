@@ -278,10 +278,10 @@ public class DirtCounter : MonoBehaviour
         float under = yy + 200f * z;
 
         // pobjede
-        if (game.Wins > 0 && cfg.show_wins)
+        if ((game.Wins > 0 || game.WinGoal > 0) && cfg.show_wins)
         {
             small.fontSize = Mathf.Max(8, Mathf.RoundToInt(34 * z));
-            Hud.Outlined(new Rect(cx - w / 2, under - 8 * z, w, 40 * z), "WINS " + game.Wins, small, new Color(1f, 0.85f, 0.25f), 1f, 3f * z);
+            Hud.Outlined(new Rect(cx - w / 2, under - 8 * z, w, 40 * z), "WINS " + game.WinsText, small, new Color(1f, 0.85f, 0.25f), 1f, 3f * z);
             under += 36 * z;
         }
 

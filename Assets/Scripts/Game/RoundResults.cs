@@ -12,6 +12,7 @@ public class RoundResults : MonoBehaviour
         public long dirtAdded, youCleaned, chatCleaned;
         public float seconds;
         public int round, wins;
+        public string winsText;
         public bool showWins;
     }
 
@@ -108,7 +109,7 @@ public class RoundResults : MonoBehaviour
         Stat(ref y, "DIRT ADDED", DirtCounter.Fmt((long)(data.dirtAdded * k)), Red, fade, data.showWins);
         Stat(ref y, "YOU CLEANED", DirtCounter.Fmt((long)(data.youCleaned * k)), Color.white, fade, data.showWins);
         Stat(ref y, "CHAT CLEANED", DirtCounter.Fmt((long)(data.chatCleaned * k)), Green, fade, data.showWins);
-        if (data.showWins) Stat(ref y, "WINS", data.wins.ToString(), Gold, fade, true);
+        if (data.showWins) Stat(ref y, "WINS", data.winsText ?? data.wins.ToString(), Gold, fade, true);
 
         // odbrojavanje do novog dana
         float total = Mathf.Max(0.01f, until - shownAt);

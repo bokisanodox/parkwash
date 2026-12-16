@@ -24,7 +24,8 @@ public class ParkingGame : MonoBehaviour
         public float save_seconds = 60;       // koliko vremena gledatelji imaju za SAVE kad padne meteor
         public float jail_seconds = 20;       // zatvor: sekundi po giftu (zbraja se)
         public float hold_seconds = 30;       // koliko dugo parking mora ostati cist za pobjedu
-        public float results_seconds = 15;   // koliko stoji ekran s rezultatima nakon pobjede
+        public float results_seconds = 15;
+        public float win_goal = 5;            // WINS x/5; na cilju velika proslava pa ispocetka (0 = bez cilja)   // koliko stoji ekran s rezultatima nakon pobjede
         public bool show_wins = true;         // broj pobjeda ispod brojaca     // tocno koliko ocisti jedan vatrogasni kamion  // tocno koliko ocisti jedan robot
         public float counter_size = 60;    // brojac: velicina u %
         public float counter_x = 50;       // brojac: vodoravno, 0 = lijevo, 100 = desno
@@ -330,6 +331,16 @@ public class ParkingGame : MonoBehaviour
             case "free":
                 jail.Free(who);
                 break;
+            case "clean_all":   // sve odmah cisto (pa HOLD FOR THE WIN kao inace)
+                CleanAll(who);
+                break;
+            case "dirty_all":   // sve prljavo kao na pocetku dana
+                DirtyAll(who);
+                break;
+            case "reset_wins":
+                Wins = 0;
+                Show("WINS RESET", 3f);
+                break;
             case "fire_truck":
                 for (int i = 0; i < n && bigQueue.Count < 20; i++) bigQueue.Enqueue(new BigEvent { kind = 2, who = who });
                 break;
@@ -577,6 +588,41 @@ public class ParkingGame : MonoBehaviour
         }
         moved -= Dirt.Topup(Vector3.zero, 45f, moved);
         overflowBytes += moved;
+    }
+
+    public string WinsText => cfg.win_goal >= 1 ? Wins + "/" + Mathf.RoundToInt(cfg.win_goal) : Wins.ToString();
+    public int WinGoal => cfg.win_goal >= 1 ? Mathf.RoundToInt(cfg.win_goal) : 0;
+
+    // akcija clean_all: TOCNO sve sto je ostalo (parking, zid, smece) nestane i ide na ime tko je poslao
+    void CleanAll(string who)
+    {
+        long before = (long)System.Math.Round(DirtLeft);
+        foreach (var t in trash) if (t != null && !t.Gone) Destroy(t.gameObject);
+        trash.Clear();
+        liveTrash = 0;
+        overflowBytes = 0;
+        Dirt.Clear();
+        if (walls != null) walls.Map.Clear();
+        var eye = PlayerEye.position;
+        AudioSource.PlayClipAtPoint(Fx.Whoosh(), eye, 1f);
+        AudioSource.PlayClipAtPoint(Fx.Chime(), eye, 1f);
+        Show("CLEAN ALL BY " + who.ToUpperInvariant(), 3f);
+        if (before > 0) Counter.Cleaned(who, before);
+        Tikkit.Say(who + " cleaned the whole parking lot!");
+    }
+
+    // akcija dirty_all: parking i zid na pocetni iznos (kao meteor bez SAVE), tocno koliko je dodano ide na ime
+    void DirtyAll(string who)
+    {
+        long added = ResetDirt();
+        var p = PlayerPos + PlayerForward * 8f;
+        if (mudFx != null) for (int i = 0; i < 4; i++) Fx.Burst(mudFx, new Vector3(p.x, 0.2f, p.z), 80, 10f, 14f);
+        AudioSource.PlayClipAtPoint(splatSound, PlayerEye.position, 1f);
+        AudioSource.PlayClipAtPoint(Fx.Boom(), PlayerEye.position, 0.8f);
+        ShakePlayer(1.2f);
+        Show("DIRTY ALL BY " + who.ToUpperInvariant(), 3f);
+        if (added > 0) Counter.Added(who, added);
+        Tikkit.Say(who + " made the whole parking lot dirty!");
     }
 
     // meteor nije spasen: parking i zid barem na pocetnom iznosu. vraca koliko je dodano (tocno)
