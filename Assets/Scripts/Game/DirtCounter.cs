@@ -163,10 +163,30 @@ public class DirtCounter : MonoBehaviour
         Push(who, (long)System.Math.Round(amount), false);
     }
 
-    // TIKKIT natpis: kad 10 s nista ne stize od gledatelja, pokaze se 2 s (50% prozirno)
-    float quietSince;
+    // TIKKIT natpis (vidi OnGUI)
+    const float MarkTime = 5.5f;
+    float quietSince, markStart = -1f, markEnd = -999f, markLastStart;
     Texture2D logo;
+    GUIStyle markSt;
     public void Activity() => quietSince = Time.time;
+
+    void Watermark(float cx, float y, float z, float a)
+    {
+        if (a <= 0f) return;
+        if (logo == null) logo = Resources.Load<Texture2D>("TikkitLogo");
+        if (markSt == null) { markSt = Hud.Make(40); markSt.alignment = TextAnchor.MiddleLeft; }
+        markSt.fontSize = Mathf.Max(8, Mathf.RoundToInt(40 * z));
+        float tw = markSt.CalcSize(new GUIContent("tikkit")).x;
+        float h = 62f * z, ls = 48f * z, pad = 18f * z, gap = 6f * z;
+        float w = pad + ls + gap + tw + pad * 1.2f;
+        var pill = new Rect(cx - w / 2f, y + 4f * z, w, h);
+        GUI.DrawTexture(pill, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, 0.55f * a), 0f, h / 2f);
+        var old = GUI.color;
+        if (logo != null) { GUI.color = new Color(1, 1, 1, 0.95f * a); GUI.DrawTexture(new Rect(pill.x + pad, pill.y + (h - ls) / 2f, ls, ls), logo); }
+        GUI.color = new Color(1, 1, 1, 0.92f * a);
+        GUI.Label(new Rect(pill.x + pad + ls + gap, pill.y, tw + pad, h), "tikkit", markSt);
+        GUI.color = old;
+    }
 
     void Push(string who, long amount, bool add)
     {
@@ -291,28 +311,21 @@ public class DirtCounter : MonoBehaviour
             under += 36 * z;
         }
 
-        // TIKKIT natpis kad je tisina
-        if (feed.Count > 0) quietSince = Time.time;
-        else if (Time.time - quietSince > 10f)
+        // TIKKIT natpis: crna kapsula, t logo + bijelo "tikkit". 5.5 s.
+        // pojavi se kad je 45 s tisina (i 45 s od proslog puta), a najkasnije svakih 12 min (barem 5x na sat)
+        bool feedOn = feed.Count > 0;
+        if (feedOn) quietSince = Time.time;
+        if (markStart < 0f)
         {
-            float t = Time.time - quietSince - 10f;
-            if (t > 2f) quietSince = Time.time;
-            else
-            {
-                float a = 0.5f * Mathf.Clamp01(t / 0.3f) * Mathf.Clamp01((2f - t) / 0.3f);
-                if (logo == null) logo = Resources.Load<Texture2D>("TikkitLogo");
-                small.fontSize = Mathf.Max(8, Mathf.RoundToInt(44 * z));
-                float tw = small.CalcSize(new GUIContent("tikkit")).x;
-                float ls = 52f * z, gap = 8f * z;
-                float x0 = cx - (ls + gap + tw) / 2f;
-                var old = GUI.color;
-                if (logo != null) { GUI.color = new Color(1, 1, 1, a); GUI.DrawTexture(new Rect(x0, under + 6 * z, ls, ls), logo); }
-                GUI.color = old;
-                var lt = small.alignment;
-                small.alignment = TextAnchor.MiddleLeft;
-                Hud.Outlined(new Rect(x0 + ls + gap, under + 2 * z, tw + 20 * z, 60 * z), "tikkit", small, new Color(0.93f, 0.92f, 0.97f), a, 2f * z);
-                small.alignment = lt;
-            }
+            bool quiet = !feedOn && Time.time - quietSince >= 45f && Time.time - markEnd >= 45f;
+            bool overdue = Time.time - markLastStart >= 720f;
+            if (quiet || overdue) { markStart = Time.time; markLastStart = Time.time; }
+        }
+        if (markStart >= 0f)
+        {
+            float t = Time.time - markStart;
+            if (t > MarkTime) { markStart = -1f; markEnd = Time.time; quietSince = Time.time; }
+            else Watermark(cx, feedOn ? under + 175f * z : under, z, Mathf.Clamp01(t / 0.4f) * Mathf.Clamp01((MarkTime - t) / 0.4f));
         }
 
         // gledatelj koji je upravo dodao ili ocistio
