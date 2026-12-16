@@ -114,7 +114,7 @@ public class PauseMenu : MonoBehaviour
         string newHover = null;
 
         // ploca
-        var panel = new Rect(70, 200, 680, page == Page.Settings ? 760 : 700);
+        var panel = new Rect(70, 200, 680, page == Page.Settings ? 870 : page == Page.Main ? 740 : 700);
         if (paint)
         {
             Round(new Rect(panel.x, panel.y + 14, panel.width, panel.height), new Color(0, 0, 0, 0.45f), 44f);
@@ -146,8 +146,8 @@ public class PauseMenu : MonoBehaviour
             if (sp != SoundPref) AudioListener.volume = SoundPref;
             Slider(2, "MOUSE", y, ref MouseSens, 0.2f, 3f, MouseSens.ToString("0.0") + "x"); y += 120;
             // FPS: prekidac
-            if (paint) { label.fontSize = 34; Hud.Outlined(new Rect(140, y, 300, 70), "SHOW FPS", label, Color.white, 1f, 3f); }
-            var tg = new Rect(560, y + 8, 120, 56);
+            if (paint) { label.fontSize = 34; Hud.Outlined(new Rect(150, y, 300, 70), "SHOW FPS", label, Color.white, 1f, 3f); }
+            var tg = new Rect(550, y + 8, 120, 56);
             bool on = game.FpsShown;
             if (paint)
             {
@@ -183,7 +183,7 @@ public class PauseMenu : MonoBehaviour
         {
             var old = GUI.color;
             GUI.color = new Color(1, 1, 1, 0.7f);
-            GUI.DrawTexture(new Rect(W / 2f - 32, panel.yMax - 84, 64, 64), logo);
+            GUI.DrawTexture(new Rect(W / 2f - 28, panel.yMax - 74, 56, 56), logo);
             GUI.color = old;
         }
 
