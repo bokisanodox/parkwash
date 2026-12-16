@@ -12,7 +12,8 @@ public class PlayerWasher : MonoBehaviour
     CharacterController cc;
     Vector3 gunRest;
     LineRenderer core, outer;
-    ParticleSystem splash, mist, chunks, sparks;
+    ParticleSystem splash, mist, chunks, sparks, drops, sheet;
+    Material jetMat;
     bool turboLook;
     AudioSource hiss;
     float yaw, pitch = 12f, cleaned, nextReport, shake, recoil;
@@ -56,12 +57,24 @@ public class PlayerWasher : MonoBehaviour
         foreach (var r in gun.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
         // mlaz: tanka jaka jezgra + siri proziran omotac
-        core = Line("Jet core", 0.018f, 0.12f, new Color(1f, 1f, 1f, 0.95f), new Color(0.85f, 0.95f, 1f, 0.8f));
-        outer = Line("Jet mist", 0.05f, 0.7f, new Color(0.8f, 0.92f, 1f, 0.35f), new Color(0.8f, 0.92f, 1f, 0.12f));
+        // mlaz: tanka jaka jezgra s prugama koje jure + tanak proziran omotac (bez bijelog oblaka)
+        var js = Resources.Load<Shader>("PeracinaJet");
+        jetMat = js != null ? new Material(js) : game.JetMat;
+        core = Line("Jet core", 0.022f, 0.07f, new Color(0.92f, 0.97f, 1f, 1f), new Color(0.75f, 0.9f, 1f, 0.9f));
+        outer = Line("Jet sheath", 0.05f, 0.2f, new Color(0.7f, 0.86f, 1f, 0.28f), new Color(0.75f, 0.9f, 1f, 0.08f));
+        core.positionCount = outer.positionCount = 14;
 
         sparks = Fx.System("turbo sparks", new Color(1f, 0.85f, 0.2f, 1f), new Color(1f, 0.55f, 0.1f, 1f), 0.09f, 0.5f, 1.2f, 500);
-        splash = Fx.System("splash", new Color(0.85f, 0.95f, 1f, 0.9f), new Color(1f, 1f, 1f, 0.7f), 0.12f, 0.6f, 1.6f, 600);
-        mist = Fx.System("mist", new Color(1f, 1f, 1f, 0.22f), new Color(0.85f, 0.93f, 1f, 0.12f), 1.2f, 0.9f, -0.05f, 300, 2.2f);
+        // prskanje: tanke izduzene kapljice koje lete u lepezu (ne kugle)
+        splash = Fx.System("splash", new Color(0.78f, 0.9f, 1f, 0.85f), new Color(0.95f, 0.98f, 1f, 0.6f), 0.045f, 0.45f, 2.6f, 1400);
+        Fx.Stretch(splash, 0.06f, 1.5f);
+        // kapljice koje lete duz mlaza
+        drops = Fx.System("jet drops", new Color(0.85f, 0.95f, 1f, 0.7f), new Color(1f, 1f, 1f, 0.45f), 0.03f, 0.22f, 0.6f, 800);
+        Fx.Stretch(drops, 0.035f, 1.2f);
+        // niska vodena "lepeza" koja klizi po tlu od mjesta udarca
+        sheet = Fx.System("water sheet", new Color(0.75f, 0.88f, 1f, 0.35f), new Color(0.9f, 0.96f, 1f, 0.2f), 0.18f, 0.35f, 0.4f, 400, 1.8f);
+        // samo malo izmaglice, jedva vidljivo, da ne zaklanja pogled
+        mist = Fx.System("mist", new Color(1f, 1f, 1f, 0.06f), new Color(0.85f, 0.93f, 1f, 0.03f), 0.45f, 0.7f, -0.05f, 120, 1.5f);
         chunks = Fx.System("chunks", new Color(0.36f, 0.25f, 0.12f), new Color(0.22f, 0.15f, 0.07f), 0.13f, 0.8f, 2.2f, 800);
 
         hiss = gameObject.AddComponent<AudioSource>();
@@ -125,20 +138,20 @@ public class PlayerWasher : MonoBehaviour
     {
         turboLook = on;
         float w = on ? Mathf.Clamp(game.Settings.turbo_width, 100f, 500f) / 100f : 1f;
-        core.startWidth = 0.018f * (on ? 1.6f : 1f);
-        core.endWidth = 0.12f * w;
-        outer.startWidth = 0.05f * (on ? 1.6f : 1f);
-        outer.endWidth = 0.7f * w;
-        core.startColor = on ? new Color(1f, 0.95f, 0.6f, 1f) : new Color(1f, 1f, 1f, 0.95f);
-        core.endColor = on ? new Color(1f, 0.75f, 0.2f, 0.9f) : new Color(0.85f, 0.95f, 1f, 0.8f);
-        outer.startColor = on ? new Color(1f, 0.8f, 0.3f, 0.45f) : new Color(0.8f, 0.92f, 1f, 0.35f);
-        outer.endColor = on ? new Color(1f, 0.6f, 0.1f, 0.2f) : new Color(0.8f, 0.92f, 1f, 0.12f);
+        core.startWidth = 0.022f * (on ? 1.5f : 1f);
+        core.endWidth = 0.07f * Mathf.Sqrt(w) * (on ? 1.3f : 1f);
+        outer.startWidth = 0.05f * (on ? 1.5f : 1f);
+        outer.endWidth = 0.2f * w;
+        core.startColor = on ? new Color(1f, 0.95f, 0.6f, 1f) : new Color(0.92f, 0.97f, 1f, 1f);
+        core.endColor = on ? new Color(1f, 0.75f, 0.2f, 0.95f) : new Color(0.75f, 0.9f, 1f, 0.9f);
+        outer.startColor = on ? new Color(1f, 0.8f, 0.3f, 0.4f) : new Color(0.7f, 0.86f, 1f, 0.28f);
+        outer.endColor = on ? new Color(1f, 0.6f, 0.1f, 0.15f) : new Color(0.75f, 0.9f, 1f, 0.08f);
     }
 
     LineRenderer Line(string name, float w0, float w1, Color c0, Color c1)
     {
         var l = new GameObject(name).AddComponent<LineRenderer>();
-        l.material = game.JetMat;
+        l.material = jetMat;
         l.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         l.positionCount = 8;
         l.startWidth = w0;
@@ -230,8 +243,9 @@ public class PlayerWasher : MonoBehaviour
             bool wall = Physics.Raycast(ray, out var wh, reach, 1 << Walls.Layer) && (!ground || wh.distance < d) && game.WallsRef != null;
             if (wall) { ground = false; d = wh.distance; }
             var end = ground || wall ? ray.GetPoint(d) : ray.GetPoint(reach);
-            DrawJet(core, tip.position, end, 0.01f);
-            DrawJet(outer, tip.position, end, 0.06f);
+            DrawJet(core, tip.position, end, 0.004f);
+            DrawJet(outer, tip.position, end, 0.02f);
+            JetDrops(tip.position, end, turbo);
 
             if (ground)
             {
@@ -247,9 +261,7 @@ public class PlayerWasher : MonoBehaviour
                 var back = (transform.position - end);
                 back.y = 0;
                 back = back.normalized;
-                Fx.Burst(splash, end, 4, 3.5f, 1.8f, back * 1.2f);
-                if (turbo) Fx.Burst(sparks, end, 3, 4f, 3f, back);
-                if (Random.value < 0.5f) Fx.Burst(mist, end, 1, 0.8f, 0.6f);
+                Impact(end, Vector3.up, back, turbo, got > 0.5f);
                 int bits = Mathf.Clamp(Mathf.RoundToInt(got / 25f), 0, 10);
                 if (bits > 0) Fx.Burst(chunks, end, bits, 4f, 2.5f, back * 0.8f);
             }
@@ -261,8 +273,7 @@ public class PlayerWasher : MonoBehaviour
                 bank -= wb;
                 cleaned += wb / (float)DirtMap.Unit;
                 lastWallHit = end;
-                Fx.Burst(splash, end, 4, 2.5f, 1.5f, wh.normal * 2.5f);
-                if (Random.value < 0.5f) Fx.Burst(mist, end, 1, 0.8f, 0.6f);
+                Impact(end, wh.normal, wh.normal, turbo, wb > 0);
             }
             wasOnGround = ground;
             wasOnWall = wall;
@@ -277,6 +288,63 @@ public class PlayerWasher : MonoBehaviour
             if (sec != secIndex) { secIndex = sec; perSecond[sec] = 0; }
             perSecond[sec] += cleaned;
             cleaned = 0;
+        }
+    }
+
+    // udarac mlaza: kapljice se razlete u lepezu oko tocke, odbijaju se od podloge
+    void Impact(Vector3 p, Vector3 n, Vector3 back, bool turbo, bool dirty)
+    {
+        var e = new ParticleSystem.EmitParams { applyShapeToPosition = false };
+        var t1 = Vector3.Cross(n, Mathf.Abs(n.y) > 0.9f ? Vector3.right : Vector3.up).normalized;
+        var t2 = Vector3.Cross(n, t1);
+        var into = (p - transform.position).normalized;
+        // dio mlaza koji klizi po podlozi dalje od tebe
+        var slide = (into - n * Vector3.Dot(into, n)).normalized;
+        var dirtyCol = new Color(0.62f, 0.52f, 0.38f, 0.8f);
+        for (int k = 0; k < 9; k++)
+        {
+            float a = Random.value * Mathf.PI * 2f;
+            var side = t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a);
+            float sp = Random.Range(2.5f, 6.5f);
+            var v = side * sp + n * Random.Range(1f, 3.8f) + slide * Random.Range(0.5f, 3.5f) + back * 0.6f;
+            e.position = p + n * 0.03f + side * Random.Range(0f, 0.12f);
+            e.velocity = v;
+            e.startSize = Random.Range(0.025f, 0.055f);
+            e.startLifetime = Random.Range(0.25f, 0.5f);
+            // kad skida blato, kapljice su malo smedje
+            e.startColor = dirty && Random.value < 0.35f ? dirtyCol : new Color(0.82f, 0.93f, 1f, 0.85f);
+            splash.Emit(e, 1);
+        }
+        var s = new ParticleSystem.EmitParams { applyShapeToPosition = false };
+        for (int k = 0; k < 2; k++)
+        {
+            float a = Random.Range(-0.9f, 0.9f);
+            var dir = Quaternion.AngleAxis(a * Mathf.Rad2Deg, n) * (slide.sqrMagnitude > 0.01f ? slide : t1);
+            s.position = p + n * 0.02f;
+            s.velocity = dir * Random.Range(2f, 4f) + n * 0.3f;
+            sheet.Emit(s, 1);
+        }
+        if (turbo) Fx.Burst(sparks, p, 3, 4f, 3f, back);
+        if (Random.value < 0.12f) Fx.Burst(mist, p, 1, 0.5f, 0.4f);
+    }
+
+    // kapljice koje lete duz mlaza, tik uz njega
+    void JetDrops(Vector3 a, Vector3 b, bool turbo)
+    {
+        var e = new ParticleSystem.EmitParams { applyShapeToPosition = false };
+        var dir = (b - a);
+        float len = dir.magnitude;
+        if (len < 0.1f) return;
+        dir /= len;
+        int n = turbo ? 4 : 3;
+        for (int k = 0; k < n; k++)
+        {
+            float t = Random.Range(0.15f, 0.95f);
+            var p = Vector3.Lerp(a, b, t);
+            p.y -= Mathf.Sin(t * Mathf.PI) * 0.15f * t;
+            e.position = p + Random.insideUnitSphere * (0.02f + 0.08f * t);
+            e.velocity = dir * Random.Range(14f, 22f) + Random.insideUnitSphere * 1.2f;
+            drops.Emit(e, 1);
         }
     }
 

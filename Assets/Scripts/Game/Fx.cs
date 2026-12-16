@@ -143,6 +143,15 @@ public static class Fx
     }
 
     // n cestica iz tocke: up = brzina prema gore, spread = brzina u stranu, push = dodatni smjer
+    // izduzene cestice u smjeru leta (kapljice izgledaju kao crtice, kao prava voda)
+    public static void Stretch(ParticleSystem ps, float velocityScale, float lengthScale)
+    {
+        var r = ps.GetComponent<ParticleSystemRenderer>();
+        r.renderMode = ParticleSystemRenderMode.Stretch;
+        r.velocityScale = velocityScale;
+        r.lengthScale = lengthScale;
+    }
+
     public static void Burst(ParticleSystem ps, Vector3 pos, int n, float up, float spread, Vector3 push = default(Vector3))
     {
         var e = new ParticleSystem.EmitParams { applyShapeToPosition = false };
