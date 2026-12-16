@@ -32,8 +32,10 @@ public class BackgroundMusic : MonoBehaviour
             src.clip = clip;
             src.Play();
         }
-        float want = Mathf.Clamp01(game.Settings.music_volume / 100f) * 0.6f;
+        // glazba iz Tikkita x glazba iz pauza menija; zvukovi (AudioListener) se ponistavaju za glazbu
+        float want = Mathf.Clamp01(game.Settings.music_volume / 100f) * 0.6f * PauseMenu.MusicPref;
+        want = Mathf.Clamp01(want / Mathf.Max(0.05f, AudioListener.volume));
         if (game.Cut != null && game.Cut.Playing) want = 0f;
-        src.volume = Mathf.MoveTowards(src.volume, want, Time.deltaTime * 0.5f);
+        src.volume = Mathf.MoveTowards(src.volume, want, Time.deltaTime * 2f);
     }
 }

@@ -72,6 +72,18 @@ public class ParkingGame : MonoBehaviour
     public Walls WallsRef => walls;
     public Cutscene Cut => cutscene;
     public ParticleSystem MudFx => mudFx;
+    public bool FpsShown { get => fps != null && fps.show; set { if (fps != null) fps.show = value; } }
+
+    // pauza meni: novi dan (parking prljav, ljestvica ispocetka), po zelji i WINS na 0
+    public void Restart(bool resetWins)
+    {
+        if (winHold != null && winHold.Busy) return;
+        DayFill();
+        Counter.Board.Clear();
+        Counter.Board.RoundStart = Time.time;
+        if (resetWins) Wins = 0;
+        Show(resetWins ? "FULL RESET" : "NEW DAY", 2.5f);
+    }
     public Transform PlayerEye => player.transform;
     public void SetJailed(bool on) => player.Jailed = on;
     public bool PlayerJailed => player != null && player.Jailed;
@@ -175,7 +187,7 @@ public class ParkingGame : MonoBehaviour
         if (cfg.results_seconds < 3) cfg.results_seconds = 15;
         if (cfg.counter_size <= 0) cfg.counter_size = 60;
         if (cfg.counter_title == null) cfg.counter_title = "";
-        if (fps != null) fps.show = cfg.show_fps;
+        if (fps != null && !PlayerPrefs.HasKey("pw_fps")) fps.show = cfg.show_fps;   // pauza meni ima prednost
         AudioListener.volume = Mathf.Clamp01(cfg.volume / 100f);
         ViewerTags.ShowPictures = cfg.show_avatars;
     }
@@ -276,6 +288,7 @@ public class ParkingGame : MonoBehaviour
         rain = gameObject.AddComponent<Rain>();
         rain.Init(this);
         gameObject.AddComponent<BackgroundMusic>().Init(this);
+        gameObject.AddComponent<PauseMenu>().Init(this);
         monsters = new MudMonster.Manager(this);
     }
 
@@ -329,6 +342,7 @@ public class ParkingGame : MonoBehaviour
     {
         int n = (int)Mathf.Clamp(a.amount <= 0 ? 1 : a.amount, 1, MaxQueue);
         Viewers.Remember(a.user);
+        if (Counter != null) Counter.Activity();
         string who = NickOf(a.user);
         switch (a.action)
         {

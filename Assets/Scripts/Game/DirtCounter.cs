@@ -163,8 +163,14 @@ public class DirtCounter : MonoBehaviour
         Push(who, (long)System.Math.Round(amount), false);
     }
 
+    // TIKKIT natpis: kad 10 s nista ne stize od gledatelja, pokaze se 2 s (50% prozirno)
+    float quietSince;
+    Texture2D logo;
+    public void Activity() => quietSince = Time.time;
+
     void Push(string who, long amount, bool add)
     {
+        quietSince = Time.time;
         if (string.IsNullOrEmpty(who) || amount <= 0) return;
         foreach (var f in feed)
             if (f.who == who && f.add == add)
@@ -283,6 +289,30 @@ public class DirtCounter : MonoBehaviour
             small.fontSize = Mathf.Max(8, Mathf.RoundToInt(34 * z));
             Hud.Outlined(new Rect(cx - w / 2, under - 8 * z, w, 40 * z), "WINS " + game.WinsText, small, new Color(1f, 0.85f, 0.25f), 1f, 3f * z);
             under += 36 * z;
+        }
+
+        // TIKKIT natpis kad je tisina
+        if (feed.Count > 0) quietSince = Time.time;
+        else if (Time.time - quietSince > 10f)
+        {
+            float t = Time.time - quietSince - 10f;
+            if (t > 2f) quietSince = Time.time;
+            else
+            {
+                float a = 0.5f * Mathf.Clamp01(t / 0.3f) * Mathf.Clamp01((2f - t) / 0.3f);
+                if (logo == null) logo = Resources.Load<Texture2D>("TikkitLogo");
+                small.fontSize = Mathf.Max(8, Mathf.RoundToInt(44 * z));
+                float tw = small.CalcSize(new GUIContent("tikkit")).x;
+                float ls = 52f * z, gap = 8f * z;
+                float x0 = cx - (ls + gap + tw) / 2f;
+                var old = GUI.color;
+                if (logo != null) { GUI.color = new Color(1, 1, 1, a); GUI.DrawTexture(new Rect(x0, under + 6 * z, ls, ls), logo); }
+                GUI.color = old;
+                var lt = small.alignment;
+                small.alignment = TextAnchor.MiddleLeft;
+                Hud.Outlined(new Rect(x0 + ls + gap, under + 2 * z, tw + 20 * z, 60 * z), "tikkit", small, new Color(0.93f, 0.92f, 0.97f), a, 2f * z);
+                small.alignment = lt;
+            }
         }
 
         // gledatelj koji je upravo dodao ili ocistio

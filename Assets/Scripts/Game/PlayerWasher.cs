@@ -189,14 +189,13 @@ public class PlayerWasher : MonoBehaviour
     void Update()
     {
         if (view != null) view.fieldOfView = FovFor(view.aspect, 70f, 75f);
-        if (Frozen) { Spray(false); return; }
-        if (Controls.Escape) Lock(false);
-        else if (Controls.FireDown && Cursor.lockState != CursorLockMode.Locked) { Lock(true); return; }
+        if (Frozen || PauseMenu.IsOpen) { Spray(false); return; }
+        if (Controls.FireDown && Cursor.lockState != CursorLockMode.Locked) { Lock(true); return; }
         bool locked = Cursor.lockState == CursorLockMode.Locked;
 
         if (locked)
         {
-            var d = Controls.Look * lookSpeed;
+            var d = Controls.Look * lookSpeed * PauseMenu.MouseSens;
             yaw += d.x;
             pitch = Mathf.Clamp(pitch - d.y, -80f, 85f);
         }
@@ -409,7 +408,7 @@ public class PlayerWasher : MonoBehaviour
         GUI.color = new Color(1, 1, 1, 0.85f);
         GUI.DrawTexture(new Rect(c.x - 3, c.y - 3, 6, 6), Texture2D.whiteTexture);
         GUI.color = Color.white;
-        if (Cursor.lockState != CursorLockMode.Locked)
+        if (Cursor.lockState != CursorLockMode.Locked && !PauseMenu.IsOpen)
         {
             if (hint == null) hint = new GUIStyle(GUI.skin.label) { fontSize = 24, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             GUI.Label(new Rect(c.x - 200, c.y + 30, 400, 40), "click to play", hint);
