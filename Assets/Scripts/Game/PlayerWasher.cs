@@ -60,8 +60,8 @@ public class PlayerWasher : MonoBehaviour
         // mlaz: tanka jaka jezgra s prugama koje jure + tanak proziran omotac (bez bijelog oblaka)
         var js = Resources.Load<Shader>("PeracinaJet");
         jetMat = js != null ? new Material(js) : game.JetMat;
-        core = Line("Jet core", 0.022f, 0.07f, new Color(0.92f, 0.97f, 1f, 1f), new Color(0.75f, 0.9f, 1f, 0.9f));
-        outer = Line("Jet sheath", 0.05f, 0.2f, new Color(0.7f, 0.86f, 1f, 0.28f), new Color(0.75f, 0.9f, 1f, 0.08f));
+        core = Line("Jet core", 0.035f, 0.12f, new Color(0.92f, 0.97f, 1f, 1f), new Color(0.75f, 0.9f, 1f, 0.9f));
+        outer = Line("Jet sheath", 0.07f, 0.28f, new Color(0.7f, 0.86f, 1f, 0.28f), new Color(0.75f, 0.9f, 1f, 0.08f));
         core.positionCount = outer.positionCount = 14;
 
         sparks = Fx.System("turbo sparks", new Color(1f, 0.85f, 0.2f, 1f), new Color(1f, 0.55f, 0.1f, 1f), 0.09f, 0.5f, 1.2f, 500);
@@ -74,7 +74,7 @@ public class PlayerWasher : MonoBehaviour
         // niska vodena "lepeza" koja klizi po tlu od mjesta udarca
         sheet = Fx.System("water sheet", new Color(0.75f, 0.88f, 1f, 0.35f), new Color(0.9f, 0.96f, 1f, 0.2f), 0.18f, 0.35f, 0.4f, 400, 1.8f);
         // samo malo izmaglice, jedva vidljivo, da ne zaklanja pogled
-        mist = Fx.System("mist", new Color(1f, 1f, 1f, 0.06f), new Color(0.85f, 0.93f, 1f, 0.03f), 0.45f, 0.7f, -0.05f, 120, 1.5f);
+        mist = Fx.System("mist", new Color(1f, 1f, 1f, 0.04f), new Color(0.85f, 0.93f, 1f, 0.02f), 0.35f, 0.7f, -0.05f, 120, 1.5f);
         chunks = Fx.System("chunks", new Color(0.36f, 0.25f, 0.12f), new Color(0.22f, 0.15f, 0.07f), 0.13f, 0.8f, 2.2f, 800);
 
         hiss = gameObject.AddComponent<AudioSource>();
@@ -138,10 +138,10 @@ public class PlayerWasher : MonoBehaviour
     {
         turboLook = on;
         float w = on ? Mathf.Clamp(game.Settings.turbo_width, 100f, 500f) / 100f : 1f;
-        core.startWidth = 0.022f * (on ? 1.5f : 1f);
-        core.endWidth = 0.07f * Mathf.Sqrt(w) * (on ? 1.3f : 1f);
-        outer.startWidth = 0.05f * (on ? 1.5f : 1f);
-        outer.endWidth = 0.2f * w;
+        core.startWidth = 0.035f * (on ? 1.5f : 1f);
+        core.endWidth = 0.12f * Mathf.Sqrt(w) * (on ? 1.3f : 1f);
+        outer.startWidth = 0.07f * (on ? 1.5f : 1f);
+        outer.endWidth = 0.28f * w;
         core.startColor = on ? new Color(1f, 0.95f, 0.6f, 1f) : new Color(0.92f, 0.97f, 1f, 1f);
         core.endColor = on ? new Color(1f, 0.75f, 0.2f, 0.95f) : new Color(0.75f, 0.9f, 1f, 0.9f);
         outer.startColor = on ? new Color(1f, 0.8f, 0.3f, 0.4f) : new Color(0.7f, 0.86f, 1f, 0.28f);
@@ -301,7 +301,7 @@ public class PlayerWasher : MonoBehaviour
         // dio mlaza koji klizi po podlozi dalje od tebe
         var slide = (into - n * Vector3.Dot(into, n)).normalized;
         var dirtyCol = new Color(0.62f, 0.52f, 0.38f, 0.8f);
-        for (int k = 0; k < 9; k++)
+        for (int k = 0; k < 4; k++)
         {
             float a = Random.value * Mathf.PI * 2f;
             var side = t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a);
@@ -316,7 +316,7 @@ public class PlayerWasher : MonoBehaviour
             splash.Emit(e, 1);
         }
         var s = new ParticleSystem.EmitParams { applyShapeToPosition = false };
-        for (int k = 0; k < 2; k++)
+        for (int k = 0; k < 1; k++)
         {
             float a = Random.Range(-0.9f, 0.9f);
             var dir = Quaternion.AngleAxis(a * Mathf.Rad2Deg, n) * (slide.sqrMagnitude > 0.01f ? slide : t1);
@@ -325,7 +325,7 @@ public class PlayerWasher : MonoBehaviour
             sheet.Emit(s, 1);
         }
         if (turbo) Fx.Burst(sparks, p, 3, 4f, 3f, back);
-        if (Random.value < 0.12f) Fx.Burst(mist, p, 1, 0.5f, 0.4f);
+        if (Random.value < 0.04f) Fx.Burst(mist, p, 1, 0.5f, 0.4f);
     }
 
     // kapljice koje lete duz mlaza, tik uz njega
@@ -336,7 +336,7 @@ public class PlayerWasher : MonoBehaviour
         float len = dir.magnitude;
         if (len < 0.1f) return;
         dir /= len;
-        int n = turbo ? 4 : 3;
+        int n = turbo ? 2 : 1;
         for (int k = 0; k < n; k++)
         {
             float t = Random.Range(0.15f, 0.95f);
