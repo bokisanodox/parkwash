@@ -10,7 +10,24 @@ using System.Threading.Tasks;
 using UnityEngine;
 
 [Serializable] public class TkUser { public string id, name, nick, avatar; public int level, fan_level; public bool mod, sub; }
-[Serializable] public class TkGift { public long id; public string name, image; public int coins, count; }
+// file = the picture as png on disk (tikkit's cache), "" while it's still downloading. load it with Tikkit.GiftPicture
+[Serializable] public class TkGift { public long id; public string name, image, file; public int coins, count; }
+
+// one rule the streamer set up in tikkit: "every 1 Rose -> add_mud". comes in the "rules" message.
+// trigger is the same as TkAction.from: gift, likes, follow, follows, share, sub, join, chat, goal, battle...
+// gift is never null with JsonUtility (id 0 when there's none), so check trigger == "gift"
+[Serializable] public class TkRule
+{
+    public string action, trigger, text;
+    public int every;
+    public long amount;
+    // gift x5 = action x5
+    public bool combo;
+    public TkGift gift;
+    // trigger gift without a gift = any gift, from / to coins (0 = no top)
+    public int min_coins, max_coins;
+}
+[Serializable] class TkRules { public TkRule[] rules; }
 
 // something the streamer wired up in tikkit: "every 5 follows -> spawn_fan"
 [Serializable] public class TkAction
@@ -47,6 +64,28 @@ public class Tikkit : MonoBehaviour
     // settings changed (and once right after connecting). read them with Settings<T>()
     public static event Action OnSettings;
     public static bool Connected { get; private set; }
+
+    // all enabled rules for this game, in the streamer's order. the whole list is replaced every time OnRules fires
+    public static event Action OnRules;
+    public static TkRule[] Rules { get; private set; } = new TkRule[0];
+
+    // gift picture from tikkit's cache. null if there's none (yet), loaded once per file
+    static readonly System.Collections.Generic.Dictionary<string, Texture2D> pics = new();
+    public static Texture2D GiftPicture(TkGift g)
+    {
+        if (g == null || string.IsNullOrEmpty(g.file)) return null;
+        if (pics.TryGetValue(g.file, out var t) && t != null) return t;
+        try
+        {
+            if (!File.Exists(g.file)) return null;
+            t = new Texture2D(2, 2, TextureFormat.RGBA32, true);
+            if (!t.LoadImage(File.ReadAllBytes(g.file))) { Destroy(t); return null; }
+            t.wrapMode = TextureWrapMode.Clamp;
+            pics[g.file] = t;
+            return t;
+        }
+        catch { return null; }
+    }
 
     static string settingsJson = "{}";
     static readonly ConcurrentQueue<string> outbox = new();
@@ -114,15 +153,16 @@ public class Tikkit : MonoBehaviour
                 var hello = Encoding.UTF8.GetBytes("{\"kind\":\"hello\",\"game\":\"" + Esc(game) + "\"}");
                 await ws.SendAsync(new ArraySegment<byte>(hello), WebSocketMessageType.Text, true, ct);
                 _ = SendLoop(ws, conn.Token);
-                var sb = new StringBuilder();
+                // bytes, not text: a letter can be split between two pieces of a big message
+                var msg = new MemoryStream();
                 while (ws.State == WebSocketState.Open)
                 {
                     var r = await ws.ReceiveAsync(new ArraySegment<byte>(buf), ct);
                     if (r.MessageType == WebSocketMessageType.Close) break;
-                    sb.Append(Encoding.UTF8.GetString(buf, 0, r.Count));
+                    msg.Write(buf, 0, r.Count);
                     if (!r.EndOfMessage) continue;
-                    inbox.Enqueue(sb.ToString());
-                    sb.Clear();
+                    inbox.Enqueue(Encoding.UTF8.GetString(msg.GetBuffer(), 0, (int)msg.Length));
+                    msg.SetLength(0);
                 }
             }
             catch (Exception e) when (!ct.IsCancellationRequested) { Debug.Log("tikkit: " + e.Message); }
@@ -159,6 +199,11 @@ public class Tikkit : MonoBehaviour
                     break;
                 case "event":
                     OnEvent?.Invoke(JsonUtility.FromJson<TkEvent>(json));
+                    break;
+                case "rules":
+                    // {"kind":"rules","v":1,"rules":[...]}
+                    Rules = JsonUtility.FromJson<TkRules>(json).rules ?? new TkRule[0];
+                    OnRules?.Invoke();
                     break;
                 case "settings":
                     // {"kind":"settings","v":1,"values":{...}}, values is always last

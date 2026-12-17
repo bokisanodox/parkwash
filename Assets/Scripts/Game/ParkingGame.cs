@@ -23,6 +23,13 @@ public class ParkingGame : MonoBehaviour
         public float wall_share = 25;         // % svakog gifta koji ide na zid
         public float cars_dirt = 100000;      // novi dan: TOCNO toliko na autima koji stalno stoje
         public float car_share = 10;          // % svakog gifta koji ide na aute
+        public bool show_likes = true;        // traka lajkova ispod brojaca
+        public float likes_goal = 5000;       // koliko lajkova napuni traku
+        public float likes_dirt = 10000;      // TOCNO koliko blata doda/ocisti puna traka
+        public string likes_mode = "add";     // add = doda blato, clean = ocisti
+        public string legend_mode = "always"; // legenda giftova: always / cycle / off
+        public float legend_size = 100;       // legenda: velicina %
+        public float legend_y = 40;           // legenda: odakle pocinje, % visine ekrana
         public float music_volume = 30;       // pozadinska glazba 0..100 (0 = ugaseno)
         public float monster_rate = 20000;    // blatno cudoviste: TOCNO toliko blata u sekundi dok je zivo
         public float monster_health = 15000;  // koliko pranja treba da ga ubijes (iste jedinice kao blato)
@@ -177,6 +184,8 @@ public class ParkingGame : MonoBehaviour
         cfg.wall_share = Mathf.Clamp(cfg.wall_share, 0f, 100f);
         cfg.cars_dirt = Mathf.Max(0, Mathf.Round(cfg.cars_dirt));
         cfg.rain_clean = Mathf.Max(0, Mathf.Round(cfg.rain_clean));
+        cfg.likes_goal = Mathf.Max(1, Mathf.Round(cfg.likes_goal));
+        cfg.likes_dirt = Mathf.Max(0, Mathf.Round(cfg.likes_dirt));
         cfg.monster_rate = Mathf.Max(0, Mathf.Round(cfg.monster_rate));
         if (cfg.monster_health < 1) cfg.monster_health = 15000;
         if (cfg.rain_seconds < 1) cfg.rain_seconds = 30;
@@ -289,6 +298,7 @@ public class ParkingGame : MonoBehaviour
         rain.Init(this);
         gameObject.AddComponent<BackgroundMusic>().Init(this);
         gameObject.AddComponent<PauseMenu>().Init(this);
+        gameObject.AddComponent<GiftLegend>().Init(this);
         monsters = new MudMonster.Manager(this);
     }
 
@@ -378,6 +388,9 @@ public class ParkingGame : MonoBehaviour
                 break;
             case "mud_monster": // blatno cudoviste: pljuje blato dok ga ne operes
                 monsters.Add(who, n);
+                break;
+            case "like_bar":    // lajkovi pune traku ispod brojaca (amount = broj lajkova)
+                AddLikes(a.amount <= 0 ? 1 : a.amount);
                 break;
             case "rain":        // kisa: polako pere cijeli parking
                 rain.Add(who, n);
@@ -676,6 +689,58 @@ public class ParkingGame : MonoBehaviour
         }
         moved -= Dirt.Topup(Vector3.zero, 45f, moved);
         overflowBytes += moved;
+    }
+
+    // ---------- traka lajkova ispod brojaca ----------
+    public long LikesNow { get; private set; }
+    public long LikesGoal => (long)Mathf.Max(1f, cfg.likes_goal);
+    public long LikesDirt => (long)cfg.likes_dirt;
+    public bool LikesClean => cfg.likes_mode == "clean";
+    public bool ShowLikes => cfg.show_likes;
+
+    void AddLikes(long likes)
+    {
+        if (likes <= 0) return;
+        LikesNow += likes;
+        int guard = 0;
+        while (LikesNow >= LikesGoal && guard++ < 20)
+        {
+            LikesNow -= LikesGoal;
+            if (LikesClean) LikesCleanNow(LikesDirt); else LikesAddNow(LikesDirt);
+        }
+        if (LikesNow >= LikesGoal) LikesNow %= LikesGoal;
+    }
+
+    // puna traka: TOCNO units blata ispred tebe
+    void LikesAddNow(long units)
+    {
+        if (units <= 0) return;
+        var p = PlayerPos + PlayerForward * 8f;
+        AddDirtExact(p, 6f, units, 1.6f);
+        if (mudFx != null) Fx.Burst(mudFx, new Vector3(p.x, 0.3f, p.z), 60, 8f, 8f);
+        AudioSource.PlayClipAtPoint(splatSound, PlayerEye.position, 1f);
+        Counter.Added(DirtCounter.LikesName, units);
+        Show("LIKES +" + DirtCounter.Short(units), 2.5f);
+    }
+
+    // puna traka: TOCNO units (ili sve sto ima) ocisti, najprije oko tebe
+    void LikesCleanNow(long units)
+    {
+        long budget = units * DirtMap.Unit, done = 0;
+        for (int k = 0; k < 4000 && done < budget && Dirt.SumBytes > 0; k++)
+        {
+            var p = Dirt.DirtiestNear(PlayerPos, k < 2000 ? 15f : 60f);
+            long got = Dirt.Wash(p, 1.4f, 1f, budget - done);
+            if (got <= 0 && k >= 2000) break;
+            done += got;
+        }
+        foreach (var c in carMuds)
+            while (done < budget && c.SumBytes > 0 && c.DirtiestPoint(out var cp)) { long got = c.Wash(cp, 0.8f, budget - done); if (got <= 0) break; done += got; }
+        if (done < budget) done += TakeOverflow(budget - done);
+        AudioSource.PlayClipAtPoint(Fx.Chime(), PlayerEye.position, 0.8f);
+        long u = done / DirtMap.Unit;
+        if (u > 0) Counter.Cleaned(DirtCounter.LikesName, u);
+        Show("LIKES CLEAN " + DirtCounter.Short(units), 2.5f);
     }
 
     public string WinsText => cfg.win_goal >= 1 ? Wins + "/" + Mathf.RoundToInt(cfg.win_goal) : Wins.ToString();

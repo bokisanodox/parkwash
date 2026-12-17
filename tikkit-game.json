@@ -80,6 +80,11 @@
       "id": "reset_wins",
       "name": "Reset wins",
       "desc": "sets the WINS counter back to 0"
+    },
+    {
+      "id": "like_bar",
+      "name": "Likes bar",
+      "desc": "fills the likes bar under the counter (use: Likes, every 1). A full bar adds or cleans exactly \"Dirt from a full likes bar\""
     }
   ],
   "settings": [
@@ -91,6 +96,84 @@
       "max": 100,
       "step": 5,
       "default": 30
+    },
+    {
+      "id": "show_likes",
+      "name": "Likes: show the likes bar under the counter",
+      "type": "toggle",
+      "default": true
+    },
+    {
+      "id": "likes_goal",
+      "name": "Likes: likes to fill the bar",
+      "type": "number",
+      "min": 1,
+      "max": 10000000,
+      "step": 100,
+      "default": 5000
+    },
+    {
+      "id": "likes_dirt",
+      "name": "Likes: dirt from a full bar",
+      "type": "number",
+      "min": 0,
+      "max": 10000000,
+      "step": 1000,
+      "default": 10000
+    },
+    {
+      "id": "likes_mode",
+      "name": "Likes: a full bar",
+      "type": "choice",
+      "choices": [
+        {
+          "id": "add",
+          "name": "Adds dirt"
+        },
+        {
+          "id": "clean",
+          "name": "Cleans"
+        }
+      ],
+      "default": "add"
+    },
+    {
+      "id": "legend_mode",
+      "name": "Gift legend (from your Tikkit rules)",
+      "type": "choice",
+      "choices": [
+        {
+          "id": "always",
+          "name": "Always"
+        },
+        {
+          "id": "cycle",
+          "name": "20 s every minute"
+        },
+        {
+          "id": "off",
+          "name": "Off"
+        }
+      ],
+      "default": "always"
+    },
+    {
+      "id": "legend_size",
+      "name": "Gift legend: size %",
+      "type": "number",
+      "min": 40,
+      "max": 200,
+      "step": 5,
+      "default": 100
+    },
+    {
+      "id": "legend_y",
+      "name": "Gift legend: starts at % of screen height",
+      "type": "number",
+      "min": 0,
+      "max": 90,
+      "step": 1,
+      "default": 40
     },
     {
       "id": "power",
@@ -492,6 +575,13 @@
         "max_coins": 999
       },
       "action": "fire_truck"
+    },
+    {
+      "when": {
+        "kind": "likes",
+        "every": 1
+      },
+      "action": "like_bar"
     }
   ],
   "events": []

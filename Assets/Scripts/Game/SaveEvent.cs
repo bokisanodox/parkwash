@@ -26,6 +26,15 @@ public class SaveEvent : MonoBehaviour
     public bool Busy => phase != Phase.Idle;
     float curVw = 1920f;
 
+    // pravi gift za SAVE iz Tikkit pravila (prvi gift koji pokrece "save"), inace null pa ide SaveGift.png
+    static Texture2D SaveGiftPicture()
+    {
+        foreach (var r in Tikkit.Rules)
+            if (r != null && r.action == "save" && r.trigger == "gift" && r.gift != null && r.gift.id > 0)
+                return Tikkit.GiftPicture(r.gift);
+        return null;
+    }
+
     public void Init(ParkingGame g)
     {
         game = g;
@@ -185,7 +194,8 @@ public class SaveEvent : MonoBehaviour
             bool hurry = timer <= 10f;
             Ring(c, 140f, 9f, new Color(1f, 1f, 1f, 0.18f), 1f);
             Ring(c, 140f, 9f, hurry ? new Color(1f, 0.4f, 0.35f) : cyan, left01);
-            if (giftPic != null) GUI.DrawTexture(new Rect(c.x - r, c.y - r, r * 2, r * 2), giftPic, ScaleMode.ScaleToFit);
+            var pic = SaveGiftPicture() ?? giftPic;
+            if (pic != null) GUI.DrawTexture(new Rect(c.x - r, c.y - r, r * 2, r * 2), pic, ScaleMode.ScaleToFit);
 
             int left = Mathf.Max(0, Mathf.CeilToInt(timer));
             string tt = (left / 60).ToString("00") + ":" + (left % 60).ToString("00");

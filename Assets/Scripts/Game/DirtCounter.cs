@@ -148,9 +148,11 @@ public class DirtCounter : MonoBehaviour
 
     public Leaderboard Board { get; private set; }
 
+    public const string LikesName = "LIKES";
+
     public void Added(string who, float amount)
     {
-        if (Board != null) Board.AddDirt(who, (long)System.Math.Round(amount));
+        if (Board != null && who != LikesName) Board.AddDirt(who, (long)System.Math.Round(amount));
         punch = 1f;
         flashRed = 1f;
         Push(who, (long)System.Math.Round(amount), true);
@@ -159,7 +161,7 @@ public class DirtCounter : MonoBehaviour
     public void Cleaned(string who, float amount)
     {
         if (string.IsNullOrEmpty(who)) { lastPlayerClean = Time.time; if (Board != null) Board.AddYou((long)System.Math.Round(amount)); return; }   // ti peres: samo zeleni brojac
-        if (Board != null) Board.AddClean(who, (long)System.Math.Round(amount));
+        if (Board != null && who != LikesName) Board.AddClean(who, (long)System.Math.Round(amount));
         Push(who, (long)System.Math.Round(amount), false);
     }
 
@@ -231,6 +233,13 @@ public class DirtCounter : MonoBehaviour
 
     public static string Fmt(float v) => Mathf.RoundToInt(v).ToString("N0", CultureInfo.InvariantCulture);
     public static string Fmt(long v) => v.ToString("N0", CultureInfo.InvariantCulture);
+    // kratko: 10K, 1.5M
+    public static string Short(long v)
+    {
+        if (v >= 1000000) return (v / 1000000f).ToString(v % 1000000 == 0 ? "0" : "0.#", CultureInfo.InvariantCulture) + "M";
+        if (v >= 1000) return (v / 1000f).ToString(v % 1000 == 0 ? "0" : "0.#", CultureInfo.InvariantCulture) + "K";
+        return v.ToString(CultureInfo.InvariantCulture);
+    }
 
     void Update()
     {
@@ -309,6 +318,26 @@ public class DirtCounter : MonoBehaviour
             small.fontSize = Mathf.Max(8, Mathf.RoundToInt(34 * z));
             Hud.Outlined(new Rect(cx - w / 2, under - 8 * z, w, 40 * z), "WINS " + game.WinsText, small, new Color(1f, 0.85f, 0.25f), 1f, 3f * z);
             under += 36 * z;
+        }
+
+        // traka lajkova: "LIKES = ADD 10K" i 2,263 / 5,000
+        if (game.ShowLikes)
+        {
+            float bw = 460f * z, bh = 18f * z, by = under + 6f * z;
+            float fill = Mathf.Clamp01(game.LikesNow / (float)game.LikesGoal);
+            Hud.Box(new Rect(cx - bw / 2f - 3f * z, by - 3f * z, bw + 6f * z, bh + 6f * z), new Color(0.08f, 0.08f, 0.1f, 0.85f));
+            if (fill > 0f) Hud.Box(new Rect(cx - bw / 2f, by, bw * fill, bh), new Color(1f, 0.9f, 0.15f, 1f));
+            under = by + bh + 6f * z;
+            small.fontSize = Mathf.Max(8, Mathf.RoundToInt(36 * z));
+            string p1 = "LIKES", p2 = " = ", p3 = (game.LikesClean ? "CLEAN " : "ADD ") + Short(game.LikesDirt);
+            float w1 = small.CalcSize(new GUIContent(p1)).x, w2 = small.CalcSize(new GUIContent(p2)).x, w3 = small.CalcSize(new GUIContent(p3)).x;
+            float x = cx - (w1 + w2 + w3) / 2f, lh = 42f * z;
+            Hud.Outlined(new Rect(x, under, w1, lh), p1, small, new Color(1f, 0.9f, 0.15f), 1f, 3f * z);
+            Hud.Outlined(new Rect(x + w1, under, w2, lh), p2, small, Color.white, 1f, 3f * z);
+            Hud.Outlined(new Rect(x + w1 + w2, under, w3, lh), p3, small, game.LikesClean ? Green : Red, 1f, 3f * z);
+            under += 38f * z;
+            Hud.Outlined(new Rect(cx - w / 2, under, w, lh), Fmt(game.LikesNow) + " / " + Fmt(game.LikesGoal), small, Color.white, 1f, 3f * z);
+            under += 42f * z;
         }
 
         // TIKKIT natpis: crna kapsula, t logo + bijelo "tikkit". 5.5 s.
