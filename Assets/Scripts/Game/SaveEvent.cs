@@ -195,7 +195,14 @@ public class SaveEvent : MonoBehaviour
             Ring(c, 140f, 9f, new Color(1f, 1f, 1f, 0.18f), 1f);
             Ring(c, 140f, 9f, hurry ? new Color(1f, 0.4f, 0.35f) : cyan, left01);
             var pic = SaveGiftPicture() ?? giftPic;
-            if (pic != null) GUI.DrawTexture(new Rect(c.x - r, c.y - r, r * 2, r * 2), pic, ScaleMode.ScaleToFit);
+            if (pic != null)
+            {
+                // gift iskoci (malo preveliko pa sjedne), pa lagano pluta gore-dolje i dise
+                float gk = t < 0.25f ? Mathf.Lerp(0f, 1.25f, t / 0.25f) : t < 0.45f ? Mathf.Lerp(1.25f, 0.95f, (t - 0.25f) / 0.2f) : t < 0.6f ? Mathf.Lerp(0.95f, 1f, (t - 0.45f) / 0.15f) : 1f + Mathf.Sin(Time.time * 3.2f) * 0.035f;
+                float bob = t < 0.6f ? 0f : Mathf.Sin(Time.time * 2.2f) * 14f;
+                float gr = r * gk;
+                GUI.DrawTexture(new Rect(c.x - gr, c.y - gr + bob, gr * 2, gr * 2), pic, ScaleMode.ScaleToFit);
+            }
 
             int left = Mathf.Max(0, Mathf.CeilToInt(timer));
             string tt = (left / 60).ToString("00") + ":" + (left % 60).ToString("00");
