@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // vatrogasni kamion (gift): uz sirenu i rotirajuca svjetla dode po traci do igraca i stane.
-// stoji i vodeni top na krovu se vrti i pere oko kamiona dok ne ocisti TOCNO fire_clean
+// stoji i vodeni top na krovu se vrti i pere oko kamiona dok ne ocisti TOCNO kupljeni iznos
 // (ili sve sto ima na parkingu), pa rikverc ode. sve se vidi u cutsceni
 public class FireTruck : MonoBehaviour, ICutsceneTarget
 {
@@ -39,20 +39,21 @@ public class FireTruck : MonoBehaviour, ICutsceneTarget
     AudioSource engine, siren, hiss;
     Material sirenRed, sirenBlue;
 
-    public static FireTruck Create(ParkingGame game, string who)
+    public static FireTruck Create(ParkingGame game, string who, long units)
     {
         var go = new GameObject("Fire truck " + who);
         var f = go.AddComponent<FireTruck>();
         f.game = game;
         f.who = who;
-        f.budget = (long)game.Settings.fire_clean * DirtMap.Unit;
+        f.budget = units * DirtMap.Unit;
 
         // traka kod igraca; dolazi s dalje strane i stane 10 m prije igraca
         var pp = game.PlayerPos;
         float lane = ParkingWorld.NearestLane(pp.z);
         float side = pp.x > 0 ? -1f : 1f;                 // ulazi sa strane dalje od igraca
-        f.startX = side * 62f;   // daleko iza zida, da se vrata stignu spustiti
-        f.stopX = Mathf.Clamp(pp.x + side * StopFromPlayer, -34f, 34f);
+        float hx = ParkingWorld.Lot.x / 2f;
+        f.startX = side * (hx + 22f);   // daleko iza zida, da se vrata stignu spustiti
+        f.stopX = Mathf.Clamp(pp.x + side * StopFromPlayer, -hx + 6f, hx - 6f);
         f.dirX = new Vector3(-side, 0, 0);
         go.transform.position = new Vector3(f.startX, 0, lane);
         go.transform.rotation = Quaternion.LookRotation(f.dirX);
@@ -176,7 +177,7 @@ public class FireTruck : MonoBehaviour, ICutsceneTarget
             {
                 speed = Mathf.MoveTowards(speed, 11f, 6f * dt);
                 transform.position = pos - dirX * speed * dt;
-                if (Mathf.Abs(transform.position.x) > 64f) Destroy(gameObject);
+                if (Mathf.Abs(transform.position.x) > ParkingWorld.Lot.x / 2f + 24f) Destroy(gameObject);
             }
         }
 
@@ -248,7 +249,7 @@ public class FireTruck : MonoBehaviour, ICutsceneTarget
         var c = transform.position;
         for (int k = 0; k < 3000 && budget > 0 && game.Dirt.SumBytes > 0; k++)
         {
-            var p = game.Dirt.DirtiestNear(k < 1500 ? c : Vector3.zero, k < 1500 ? 40f : 45f);
+            var p = game.Dirt.DirtiestNear(k < 1500 ? c : Vector3.zero, k < 1500 ? 40f : ParkingWorld.Reach);
             long got = game.Dirt.Wash(p, WashRadius, 1f, budget);
             budget -= got;
             doneBytes += got;

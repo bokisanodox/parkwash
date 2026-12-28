@@ -425,6 +425,24 @@ public class DirtMap
         }
     }
 
+    // sigurno nadje blato: najprljaviji piksel u kvadratu s najvise blata (za "ostatak odmah", da iznos bude tocan)
+    public bool DirtiestAnywhere(out Vector3 p)
+    {
+        p = Vector3.zero;
+        if (sum == 0) return false;
+        int best = -1; long bv = 0;
+        for (int c = 0; c < cellSum.Length; c++) if (cellSum[c] > bv) { bv = cellSum[c]; best = c; }
+        if (best < 0) return false;
+        int x0 = (best % cw) * C, y0 = (best / cw) * C, x1 = Mathf.Min(W, x0 + C), y1 = Mathf.Min(H, y0 + C);
+        int bx = -1, by = -1, b = 0;
+        for (int y = y0; y < y1; y++)
+            for (int x = x0; x < x1; x++)
+                if (mud[y * W + x] > b) { b = mud[y * W + x]; bx = x; by = y; }
+        if (bx < 0) return false;
+        p = new Vector3(((bx + 0.5f) / W - 0.5f) * size.x, 0, ((by + 0.5f) / H - 0.5f) * size.y);
+        return true;
+    }
+
     // za robote: od nekoliko nasumicnih tocaka u krugu uzmi najprljaviju
     public Vector3 DirtiestNear(Vector3 center, float radius)
     {
@@ -459,6 +477,19 @@ public class DirtMap
     }
 
     // pocisti sve u pravokutniku (parking mjesto). vraca TOCNO koliko je skinuto
+    // koliko blata (bajtova) je u pravokutniku
+    public long SumRect(Vector3 center, float sx, float sz)
+    {
+        var a = ToPx(center - new Vector3(sx / 2f, 0, sz / 2f));
+        var b = ToPx(center + new Vector3(sx / 2f, 0, sz / 2f));
+        int x0 = Mathf.Clamp((int)a.x, 0, W - 1), x1 = Mathf.Clamp((int)b.x, 0, W - 1);
+        int y0 = Mathf.Clamp((int)a.y, 0, H - 1), y1 = Mathf.Clamp((int)b.y, 0, H - 1);
+        long got = 0;
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++) got += mud[y * W + x];
+        return got;
+    }
+
     public long ClearRect(Vector3 center, float sx, float sz)
     {
         var a = ToPx(center - new Vector3(sx / 2f, 0, sz / 2f));

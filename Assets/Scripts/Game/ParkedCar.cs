@@ -51,6 +51,14 @@ public class ParkedCar : MonoBehaviour
         var box = root.AddComponent<BoxCollider>();
         box.center = new Vector3(0, 0.8f, 0);
         box.size = new Vector3(1.9f, 1.6f, 4.3f);
+        // novi modeli nisu svi isti (kombi je visi, pickup duzi): collider po stvarnoj velicini auta
+        var mf = root.GetComponentInChildren<MeshFilter>();
+        if (mf != null && mf.sharedMesh != null && mf.transform.parent == t)
+        {
+            var bb = mf.sharedMesh.bounds;
+            box.center = mf.transform.localPosition + bb.center;
+            box.size = Vector3.Scale(bb.size, mf.transform.localScale);
+        }
 
         var car = root.AddComponent<ParkedCar>();
         car.game = game;
@@ -72,7 +80,7 @@ public class ParkedCar : MonoBehaviour
         else
         {
             // ulazi s lijeve strane po svojoj traci, pa skrene u mjesto
-            car.path = new[] { new Vector3(-46, 0, car.lane), new Vector3(car.spot.x, 0, car.lane), car.spot };
+            car.path = new[] { new Vector3(-ParkingWorld.Lot.x / 2f - 6f, 0, car.lane), new Vector3(car.spot.x, 0, car.lane), car.spot };
             t.position = car.path[0];
             t.rotation = Quaternion.LookRotation(Vector3.right);
             // auto koji se mice: kinematic rigidbody (pomicanje collidera bez njega je skupo)
@@ -124,7 +132,7 @@ public class ParkedCar : MonoBehaviour
                 game.Counter.Added(nick, units);
             }
         }
-        path = new[] { new Vector3(spot.x, 0, lane), new Vector3(46, 0, lane) };
+        path = new[] { new Vector3(spot.x, 0, lane), new Vector3(ParkingWorld.Lot.x / 2f + 6f, 0, lane) };
         leg = 0;
     }
 }

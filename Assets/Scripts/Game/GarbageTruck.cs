@@ -27,15 +27,16 @@ public class GarbageTruck : MonoBehaviour, ICutsceneTarget
     bool dumped;
     AudioSource engine;
 
-    public static GarbageTruck Create(ParkingGame game, string who)
+    public static GarbageTruck Create(ParkingGame game, string who, long units)
     {
         var p = game.PlayerPos;
         float lane = ParkingWorld.NearestLane(p.z);
         // stane 8 m pored igraca, straznjom stranom prema njemu
         bool fromLeft = p.x > -20f;
         float side = fromLeft ? -1f : 1f;
-        var stop = new Vector3(Mathf.Clamp(p.x + side * 8.5f, -34f, 34f), 0, lane);
-        var start = new Vector3(side * 64f, 0, lane);   // iza zida, vrata se spuste
+        float hx = ParkingWorld.Lot.x / 2f;
+        var stop = new Vector3(Mathf.Clamp(p.x + side * 8.5f, -hx + 6f, hx - 6f), 0, lane);
+        var start = new Vector3(side * (hx + 24f), 0, lane);   // iza zida, vrata se spuste
 
         var root = new GameObject("Garbage truck " + who);
         var t = root.transform;
@@ -43,7 +44,7 @@ public class GarbageTruck : MonoBehaviour, ICutsceneTarget
         truck.game = game;
         truck.who = who;
         truck.stop = stop;
-        truck.exit = new Vector3(side * 68f, 0, lane);
+        truck.exit = new Vector3(side * (hx + 28f), 0, lane);
 
         var holder = new GameObject("Body").transform;   // ovaj se naginje kod istresanja
         holder.SetParent(t, false);
@@ -124,7 +125,7 @@ public class GarbageTruck : MonoBehaviour, ICutsceneTarget
     {
         var back = -transform.forward;
         var rear = transform.position + back * (Length * 0.5f) + Vector3.up * 1.6f;
-        long total = (long)game.Settings.truck_dirt;
+        long total = units;
 
         // smece i vrece lete iz kamiona prema igracu, u lepezi (svaki komad vrijedi TrashValue)
         int maxPieces = (int)Mathf.Min(26, total / (long)ParkingGame.TrashValue);

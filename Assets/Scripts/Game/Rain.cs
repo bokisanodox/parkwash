@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // kisa (gift koji pomaze): rain_seconds pada po cijelom parkingu i polako pere.
-// TOCNO rain_clean po giftu (ili sve sto ima, ako ima manje): parking, blato koje ceka i auti.
+// TOCNO kupljeni iznos (ili sve sto ima, ako ima manje): parking, blato koje ceka i auti.
 // vise kisa jedna za drugom: svaka ima svoje ime i svoj iznos, pada dok sve ne prodju
 public class Rain : MonoBehaviour
 {
@@ -31,10 +31,12 @@ public class Rain : MonoBehaviour
         sound.spatialBlend = 0f;
     }
 
-    public void Add(string who, int count)
+    public void Add(string who, long units)
     {
-        for (int i = 0; i < count && jobs.Count < 50; i++)
-            jobs.Enqueue(new Job { who = who, budget = (long)game.Settings.rain_clean * DirtMap.Unit, seconds = Mathf.Max(1f, game.Settings.rain_seconds) });
+        if (units <= 0) return;
+        // dug red: iznos se doda zadnjoj kisi (nista se ne baca)
+        if (jobs.Count >= 50) { Job last = null; foreach (var j in jobs) last = j; last.budget += units * DirtMap.Unit; return; }
+        jobs.Enqueue(new Job { who = who, budget = units * DirtMap.Unit, seconds = Mathf.Max(1f, game.Settings.rain_seconds) });
         if (cur == null) Next();
     }
 
@@ -102,22 +104,9 @@ public class Rain : MonoBehaviour
     // kraj kise: ostatak odmah, da iznos uvijek bude tocan
     void FinishNow(Job j)
     {
-        for (int k = 0; k < 4000 && j.budget > 0 && (game.Dirt.SumBytes > 0 || game.CarBytes > 0); k++)
-        {
-            long got = 0;
-            if (game.Dirt.SumBytes > 0)
-            {
-                var p = game.Dirt.DirtiestNear(Vector3.zero, 45f);
-                got = game.Dirt.Wash(p, 1.3f, 1f, j.budget);
-            }
-            else
-                foreach (var c in game.CarMudList)
-                    if (c.SumBytes > 0 && c.DirtiestPoint(out var cp)) { got = c.Wash(cp, 0.8f, j.budget); break; }
-            if (got <= 0) break;
-            j.budget -= got;
-            j.done += got;
-        }
-        if (j.budget > 0) { long o = game.TakeOverflow(j.budget); j.budget -= o; j.done += o; }
+        long got = game.CleanAnywhere(j.budget);
+        j.budget -= got;
+        j.done += got;
     }
 
     void Report(Job j)

@@ -74,22 +74,20 @@ public class GiftLegend : MonoBehaviour
         }
     }
 
-    // sto jedno okidanje (1 gift) TOCNO napravi, iz postavki igre
+    // sto jedno okidanje (1 gift) TOCNO napravi: iznos izabran kod akcije u Tikkitu (isto kao u igri)
     string Value(string action, long amt)
     {
         var c = game.Settings;
+        long units = ParkingGame.DefaultUnits(action);
+        if (units > 0) units = amt > 1 && amt >= 100 ? amt : units * amt;
         switch (action)
         {
-            case "add_mud": return "+" + DirtCounter.Short((long)c.bag_dirt * amt);
-            case "garbage_truck": return "+" + DirtCounter.Short((long)c.truck_dirt * amt);
-            case "helicopter": return "+" + DirtCounter.Short((long)c.heli_dirt * amt);
-            case "mud_monster": return "+" + DirtCounter.Short((long)c.monster_rate) + "/s";
+            case "add_mud": case "garbage_truck": case "helicopter": return "+" + DirtCounter.Short(units);
+            case "mud_monster": return "UP TO +" + DirtCounter.Short(units);
             case "dirty_all": return "ALL";
             case "reset": return "RESET";
             case "jail": return Mathf.RoundToInt(c.jail_seconds * amt) + "s";
-            case "helper": return "\u2212" + DirtCounter.Short((long)c.robot_clean * amt);
-            case "fire_truck": return "\u2212" + DirtCounter.Short((long)c.fire_clean * amt);
-            case "rain": return "\u2212" + DirtCounter.Short((long)c.rain_clean * amt);
+            case "helper": case "fire_truck": case "rain": return "\u2212" + DirtCounter.Short(units);
             case "turbo": return Mathf.RoundToInt(c.turbo_seconds * amt) + "s";
             case "clean_all": return "ALL";
             case "save": return "SAVE";
@@ -128,7 +126,7 @@ public class GiftLegend : MonoBehaviour
     void Column(List<Row> rows, bool onRight, float vw, float vh, float k, float alpha)
     {
         if (rows.Count == 0) return;
-        float top = vh * Mathf.Clamp01(game.Settings.legend_y / 100f);
+        float top = vh * Mathf.Clamp01(game.Settings.legend_y / 100f);   // legend_y: SimpleSettings ga spusti ispod ljestvice
         float avail = vh - top - 20f;
         float rowH = 112f * k;
         if (rows.Count * rowH > avail) { k *= avail / (rows.Count * rowH); rowH = 112f * k; }

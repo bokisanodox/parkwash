@@ -1,282 +1,231 @@
 {
   "id": "parkwash",
   "name": "Parking Wash",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "desc": "pressure wash a giant parking lot while chat drops trash bags on you",
   "exe": "parkwash.exe",
   "cover": "cover.png",
   "actions": [
     {
       "id": "helper",
-      "name": "💚 HELP · HELPER ROBOT",
-      "desc": "a robot vacuum cleans exactly \"Dirt cleaned by one robot\", then leaves"
+      "name": "HELPER ROBOT",
+      "group": "💚 HELP",
+      "icon": "user",
+      "desc": "A robot vacuum cleans exactly the amount you pick, then leaves.",
+      "amounts": [
+        20000,
+        50000,
+        100000,
+        250000
+      ],
+      "unit": "dirt"
     },
     {
       "id": "fire_truck",
-      "name": "💚 HELP · FIRE TRUCK",
-      "desc": "a fire truck drives around the lot and its water cannon cleans exactly \"Dirt cleaned by one fire truck\" (or all dirt if there is less)"
+      "name": "FIRE TRUCK",
+      "group": "💚 HELP",
+      "icon": "drop",
+      "desc": "A fire truck's water cannon cleans exactly the amount you pick (or all dirt, if there is less).",
+      "amounts": [
+        100000,
+        250000,
+        500000,
+        1000000
+      ],
+      "unit": "dirt"
     },
     {
       "id": "rain",
-      "name": "💚 HELP · RAIN",
-      "desc": "it rains for \"Rain seconds\" and slowly washes the parking lot and the cars: exactly \"Dirt cleaned by one rain\" (or all dirt if there is less)"
+      "name": "RAIN",
+      "group": "💚 HELP",
+      "icon": "drop",
+      "desc": "Rain slowly washes the lot and the cars: exactly the amount you pick (or all dirt, if there is less).",
+      "amounts": [
+        50000,
+        100000,
+        250000,
+        500000
+      ],
+      "unit": "dirt"
     },
     {
       "id": "turbo",
-      "name": "💚 HELP · TURBO WASHER",
-      "desc": "the streamer's washer gets a wide golden jet for a while (time adds up)"
-    },
-    {
-      "id": "clean_all",
-      "name": "💚 HELP · CLEAN ALL",
-      "desc": "everything (parking lot, wall, trash) is clean right away; then HOLD FOR THE WIN starts as usual. The sender gets all of it on TOP HELPERS"
+      "name": "TURBO WASHER",
+      "group": "💚 HELP",
+      "icon": "speed",
+      "desc": "A wide golden jet for a while. Time adds up."
     },
     {
       "id": "save",
-      "name": "💚 HELP · SAVE",
-      "desc": "saves the parking lot from the meteor (only while SAVE? is on screen)"
+      "name": "SAVE",
+      "group": "💚 HELP",
+      "icon": "shield",
+      "desc": "Stops the meteor (while SAVE? is on screen).",
+      "once": true
     },
     {
       "id": "free",
-      "name": "💚 HELP · UNJAIL",
-      "desc": "lets the cleaner out of jail right away"
+      "name": "UNJAIL",
+      "group": "💚 HELP",
+      "icon": "unlock",
+      "desc": "Lets the cleaner out of jail.",
+      "once": true
+    },
+    {
+      "id": "clean_all",
+      "name": "CLEAN ALL",
+      "group": "💚 HELP",
+      "icon": "star",
+      "desc": "Everything is clean right away, then HOLD FOR THE WIN starts.",
+      "once": true
     },
     {
       "id": "add_mud",
-      "name": "😈 SABOTAGE · TRASH BAG",
-      "desc": "a trash bag falls next to the streamer and adds exactly \"Dirt added by one trash bag\""
+      "name": "TRASH BAG",
+      "group": "😈 SABOTAGE",
+      "icon": "plus",
+      "desc": "Trash bags fall next to the streamer: exactly the amount you pick.",
+      "amounts": [
+        5000,
+        25000,
+        100000,
+        250000
+      ],
+      "unit": "dirt"
     },
     {
       "id": "garbage_truck",
-      "name": "😈 SABOTAGE · GARBAGE TRUCK",
-      "desc": "a garbage truck backs up and dumps exactly \"Dirt added by one garbage truck\""
+      "name": "GARBAGE TRUCK",
+      "group": "😈 SABOTAGE",
+      "icon": "plus",
+      "desc": "A garbage truck dumps exactly the amount you pick.",
+      "amounts": [
+        100000,
+        250000,
+        500000,
+        1000000
+      ],
+      "unit": "dirt"
     },
     {
       "id": "helicopter",
-      "name": "😈 SABOTAGE · HELICOPTER",
-      "desc": "a helicopter flies over and dumps exactly \"Dirt added by one helicopter\" across the parking lot"
+      "name": "HELICOPTER",
+      "group": "😈 SABOTAGE",
+      "icon": "plus",
+      "desc": "A helicopter dumps exactly the amount you pick across the lot.",
+      "amounts": [
+        500000,
+        1000000,
+        2500000,
+        5000000
+      ],
+      "unit": "dirt"
     },
     {
       "id": "mud_monster",
-      "name": "😈 SABOTAGE · MUD MONSTER",
-      "desc": "a big mud mountain with eyes walks around and spits mud: exactly \"Mud monster: dirt per second\" for as long as it lives. Wash it with the jet to kill it"
+      "name": "MUD MONSTER",
+      "group": "😈 SABOTAGE",
+      "icon": "skull",
+      "desc": "A mud mountain with eyes spits UP TO the amount you pick. Wash it away sooner and it spits less.",
+      "amounts": [
+        50000,
+        100000,
+        250000,
+        500000
+      ],
+      "unit": "dirt"
     },
     {
       "id": "jail",
-      "name": "😈 SABOTAGE · JAIL",
-      "desc": "puts the cleaner in a cage: no walking, no washing, for \"Jail seconds per gift\" (adds up)"
+      "name": "JAIL",
+      "group": "😈 SABOTAGE",
+      "icon": "lock",
+      "desc": "Locks the cleaner in a cage for a while. Time adds up."
     },
     {
       "id": "reset",
-      "name": "😈 SABOTAGE · METEOR (RESET)",
-      "desc": "a meteor falls and waits; if nobody sends Save in time, the parking lot and the wall are dirty again like at the start of the day"
+      "name": "METEOR (RESET)",
+      "group": "😈 SABOTAGE",
+      "icon": "bomb",
+      "desc": "Everything gets dirty again like at the start of the day, unless someone sends SAVE."
     },
     {
       "id": "dirty_all",
-      "name": "😈 SABOTAGE · DIRTY ALL (NO SAVE)",
-      "desc": "the parking lot and the wall get as dirty as at the start of the day (like the meteor without Save). The sender gets the exact amount added on TOP DIRTY"
-    },
-    {
-      "id": "like_bar",
-      "name": "⭐ OTHER · LIKES BAR",
-      "desc": "fills the likes bar under the counter (use: Likes, every 1). A full bar adds or cleans exactly \"Dirt from a full likes bar\""
+      "name": "DIRTY ALL",
+      "group": "😈 SABOTAGE",
+      "icon": "reset",
+      "desc": "Like the meteor, but nobody can save it.",
+      "once": true
     },
     {
       "id": "reset_wins",
-      "name": "⭐ OTHER · RESET WINS",
-      "desc": "sets the WINS counter back to 0"
+      "name": "RESET WINS",
+      "group": "⭐ OTHER",
+      "icon": "clock",
+      "desc": "WINS go back to 0.",
+      "once": true
     }
   ],
   "settings": [
     {
-      "id": "power",
-      "name": "🧽 WASHER · Washer power",
+      "id": "save_seconds",
+      "name": "Seconds to SAVE",
+      "group": "🎁 Gifts",
       "type": "number",
-      "min": 1,
-      "max": 10,
+      "min": 10,
+      "max": 300,
       "step": 1,
-      "default": 5
+      "default": 60,
+      "desc": "After a meteor"
     },
     {
-      "id": "wash_rate",
-      "name": "🧽 WASHER · Washer speed: max dirt cleaned per second (game pace)",
+      "id": "jail_seconds",
+      "name": "Jail seconds",
+      "group": "🎁 Gifts",
       "type": "number",
-      "min": 100,
-      "max": 20000,
-      "step": 50,
-      "default": 1100
+      "min": 1,
+      "max": 300,
+      "step": 1,
+      "default": 20,
+      "desc": "Per gift"
     },
     {
       "id": "turbo_seconds",
-      "name": "🧽 WASHER · Turbo seconds per gift",
+      "name": "Turbo seconds",
+      "group": "🎁 Gifts",
       "type": "number",
       "min": 1,
-      "max": 120,
+      "max": 300,
       "step": 1,
-      "default": 15
-    },
-    {
-      "id": "turbo_width",
-      "name": "🧽 WASHER · Turbo jet width (%)",
-      "type": "number",
-      "min": 100,
-      "max": 500,
-      "step": 10,
-      "default": 200
-    },
-    {
-      "id": "day_dirt",
-      "name": "🟫 DIRT · Dirt on the parking lot at the start of a day",
-      "type": "number",
-      "min": 0,
-      "max": 5000000,
-      "step": 1000,
-      "default": 1000000
-    },
-    {
-      "id": "wall_dirt",
-      "name": "🟫 DIRT · Dirt on the wall at the start of a day",
-      "type": "number",
-      "min": 0,
-      "max": 5000000,
-      "step": 1000,
-      "default": 500000
-    },
-    {
-      "id": "cars_dirt",
-      "name": "🟫 DIRT · Dirt on the parked cars at the start of a day",
-      "type": "number",
-      "min": 0,
-      "max": 10000000,
-      "step": 1000,
-      "default": 100000
-    },
-    {
-      "id": "wall_share",
-      "name": "🟫 DIRT · Part of every gift's dirt that goes on the wall (%)",
-      "type": "number",
-      "min": 0,
-      "max": 100,
-      "step": 5,
-      "default": 25
-    },
-    {
-      "id": "car_share",
-      "name": "🟫 DIRT · Part of every gift's dirt that goes on the parked cars (%)",
-      "type": "number",
-      "min": 0,
-      "max": 100,
-      "step": 1,
-      "default": 10
-    },
-    {
-      "id": "robot_clean",
-      "name": "💚 HELP · HELPER ROBOT cleans",
-      "type": "number",
-      "min": 0,
-      "max": 200000,
-      "step": 500,
-      "default": 20000
-    },
-    {
-      "id": "fire_clean",
-      "name": "💚 HELP · FIRE TRUCK cleans",
-      "type": "number",
-      "min": 0,
-      "max": 5000000,
-      "step": 1000,
-      "default": 250000
-    },
-    {
-      "id": "rain_clean",
-      "name": "💚 HELP · RAIN cleans",
-      "type": "number",
-      "min": 0,
-      "max": 10000000,
-      "step": 1000,
-      "default": 100000
+      "default": 15,
+      "desc": "Per gift"
     },
     {
       "id": "rain_seconds",
-      "name": "💚 HELP · RAIN seconds",
+      "name": "Rain seconds",
+      "group": "🎁 Gifts",
       "type": "number",
       "min": 5,
       "max": 300,
-      "step": 5,
-      "default": 30
-    },
-    {
-      "id": "bag_dirt",
-      "name": "😈 SABOTAGE · TRASH BAG adds",
-      "type": "number",
-      "min": 0,
-      "max": 100000,
-      "step": 100,
-      "default": 5000
-    },
-    {
-      "id": "truck_dirt",
-      "name": "😈 SABOTAGE · GARBAGE TRUCK adds",
-      "type": "number",
-      "min": 0,
-      "max": 1000000,
-      "step": 1000,
-      "default": 250000
-    },
-    {
-      "id": "heli_dirt",
-      "name": "😈 SABOTAGE · HELICOPTER adds",
-      "type": "number",
-      "min": 0,
-      "max": 5000000,
-      "step": 10000,
-      "default": 1000000
-    },
-    {
-      "id": "monster_rate",
-      "name": "😈 SABOTAGE · MUD MONSTER adds per second",
-      "type": "number",
-      "min": 0,
-      "max": 1000000,
-      "step": 1000,
-      "default": 20000
-    },
-    {
-      "id": "monster_health",
-      "name": "😈 SABOTAGE · MUD MONSTER health (how much washing kills it)",
-      "type": "number",
-      "min": 100,
-      "max": 10000000,
-      "step": 1000,
-      "default": 15000
-    },
-    {
-      "id": "show_likes",
-      "name": "❤️ LIKES · Show likes bar under the counter",
-      "type": "toggle",
-      "default": true
+      "step": 1,
+      "default": 30,
+      "desc": "How long one rain lasts"
     },
     {
       "id": "likes_goal",
-      "name": "❤️ LIKES · Likes to fill the bar",
-      "type": "number",
-      "min": 1,
-      "max": 10000000,
-      "step": 100,
-      "default": 5000
-    },
-    {
-      "id": "likes_dirt",
-      "name": "❤️ LIKES · Dirt from a full bar",
+      "name": "Likes to fill the bar",
+      "group": "❤️ Likes",
       "type": "number",
       "min": 0,
-      "max": 10000000,
-      "step": 1000,
-      "default": 10000
+      "max": 1000000,
+      "step": 1,
+      "default": 5000,
+      "desc": "0 = no bar, likes do nothing"
     },
     {
       "id": "likes_mode",
-      "name": "❤️ LIKES · Full bar does",
+      "name": "Full bar does",
+      "group": "❤️ Likes",
       "type": "choice",
       "choices": [
         {
@@ -285,247 +234,28 @@
         },
         {
           "id": "clean",
-          "name": "Cleans"
+          "name": "Cleans dirt"
         }
       ],
       "default": "add"
     },
     {
-      "id": "legend_mode",
-      "name": "🎁 GIFT LEGEND · Show (built from your Tikkit rules)",
-      "type": "choice",
-      "choices": [
-        {
-          "id": "always",
-          "name": "Always"
-        },
-        {
-          "id": "cycle",
-          "name": "20 s every minute"
-        },
-        {
-          "id": "off",
-          "name": "Off"
-        }
-      ],
-      "default": "always"
-    },
-    {
-      "id": "legend_size",
-      "name": "🎁 GIFT LEGEND · Size (%)",
-      "type": "number",
-      "min": 40,
-      "max": 200,
-      "step": 5,
-      "default": 100
-    },
-    {
-      "id": "legend_y",
-      "name": "🎁 GIFT LEGEND · Starts at (% of screen height)",
+      "id": "likes_dirt",
+      "name": "How much dirt",
+      "group": "❤️ Likes",
       "type": "number",
       "min": 0,
-      "max": 90,
+      "max": 5000000,
       "step": 1,
-      "default": 40
+      "default": 10000
     },
     {
-      "id": "counter_size",
-      "name": "🔢 COUNTER · Size (%)",
-      "type": "number",
-      "min": 10,
-      "max": 200,
-      "step": 5,
-      "default": 60
-    },
-    {
-      "id": "counter_x",
-      "name": "🔢 COUNTER · Position left-right (%)",
-      "type": "number",
-      "min": 0,
-      "max": 100,
-      "step": 1,
-      "default": 50
-    },
-    {
-      "id": "counter_y",
-      "name": "🔢 COUNTER · Position top-bottom (%)",
-      "type": "number",
-      "min": 0,
-      "max": 100,
-      "step": 1,
-      "default": 1
-    },
-    {
-      "id": "counter_color",
-      "name": "🔢 COUNTER · Color",
-      "type": "choice",
-      "choices": [
-        {
-          "id": "cream",
-          "name": "Cream"
-        },
-        {
-          "id": "white",
-          "name": "White"
-        },
-        {
-          "id": "yellow",
-          "name": "Yellow"
-        },
-        {
-          "id": "green",
-          "name": "Green"
-        },
-        {
-          "id": "cyan",
-          "name": "Cyan"
-        },
-        {
-          "id": "pink",
-          "name": "Pink"
-        },
-        {
-          "id": "orange",
-          "name": "Orange"
-        },
-        {
-          "id": "red",
-          "name": "Red"
-        }
-      ],
-      "default": "cream"
-    },
-    {
-      "id": "counter_title",
-      "name": "🔢 COUNTER · Title (empty = no title)",
+      "id": "advanced",
+      "name": "Hidden settings",
+      "desc": "name=value with commas. Example: monster_health=30000, results_seconds=20, jail_max=120, wall_share=25",
+      "group": "⚙️ Experts only",
       "type": "text",
-      "default": "DIRT LEFT"
-    },
-    {
-      "id": "show_wins",
-      "name": "🔢 COUNTER · Show wins under the counter",
-      "type": "toggle",
-      "default": true
-    },
-    {
-      "id": "show_leaderboard",
-      "name": "🏆 LEADERBOARD · Show",
-      "type": "toggle",
-      "default": true
-    },
-    {
-      "id": "leaderboard_size",
-      "name": "🏆 LEADERBOARD · Size (%)",
-      "type": "number",
-      "min": 10,
-      "max": 200,
-      "step": 5,
-      "default": 100
-    },
-    {
-      "id": "leaderboard_x",
-      "name": "🏆 LEADERBOARD · Position left-right (%)",
-      "type": "number",
-      "min": 0,
-      "max": 100,
-      "step": 1,
-      "default": 1
-    },
-    {
-      "id": "leaderboard_y",
-      "name": "🏆 LEADERBOARD · Position top-bottom (%)",
-      "type": "number",
-      "min": 0,
-      "max": 100,
-      "step": 1,
-      "default": 12
-    },
-    {
-      "id": "hold_seconds",
-      "name": "🎯 ROUNDS · Hold for the win: seconds the lot must stay clean",
-      "type": "number",
-      "min": 5,
-      "max": 600,
-      "step": 5,
-      "default": 30
-    },
-    {
-      "id": "results_seconds",
-      "name": "🎯 ROUNDS · Results screen after a win (seconds)",
-      "type": "number",
-      "min": 5,
-      "max": 120,
-      "step": 1,
-      "default": 15
-    },
-    {
-      "id": "win_goal",
-      "name": "🎯 ROUNDS · Wins goal (0 = no goal)",
-      "type": "number",
-      "min": 0,
-      "max": 100,
-      "step": 1,
-      "default": 5
-    },
-    {
-      "id": "save_seconds",
-      "name": "☄️ METEOR & JAIL · Time to send Save (seconds)",
-      "type": "number",
-      "min": 5,
-      "max": 600,
-      "step": 5,
-      "default": 60
-    },
-    {
-      "id": "jail_seconds",
-      "name": "☄️ METEOR & JAIL · Jail seconds per gift",
-      "type": "number",
-      "min": 1,
-      "max": 600,
-      "step": 1,
-      "default": 20
-    },
-    {
-      "id": "volume",
-      "name": "🔊 SOUND · Game sound volume (%)",
-      "type": "number",
-      "min": 0,
-      "max": 100,
-      "step": 5,
-      "default": 80
-    },
-    {
-      "id": "music_volume",
-      "name": "🔊 SOUND · Background music volume (0 = off)",
-      "type": "number",
-      "min": 0,
-      "max": 100,
-      "step": 5,
-      "default": 30
-    },
-    {
-      "id": "cutscenes",
-      "name": "🖥️ SCREEN · Cinematic camera for big events",
-      "type": "toggle",
-      "default": true
-    },
-    {
-      "id": "show_avatars",
-      "name": "🖥️ SCREEN · Show profile pictures above robots, vehicles and bags",
-      "type": "toggle",
-      "default": true
-    },
-    {
-      "id": "show_controls",
-      "name": "🖥️ SCREEN · Show controls help",
-      "type": "toggle",
-      "default": false
-    },
-    {
-      "id": "show_fps",
-      "name": "🖥️ SCREEN · Show FPS",
-      "type": "toggle",
-      "default": false
+      "default": ""
     }
   ],
   "defaults": [
@@ -535,23 +265,50 @@
         "gift": "Rose"
       },
       "action": "add_mud",
-      "combo": true
-    },
-    {
-      "when": {
-        "kind": "likes",
-        "every": 500
-      },
-      "action": "helper"
+      "combo": true,
+      "amount": 5000
     },
     {
       "when": {
         "kind": "gift",
-        "gift": "",
-        "min_coins": 99,
-        "max_coins": 999
+        "gift": "Heart Me"
       },
-      "action": "garbage_truck"
+      "action": "save",
+      "combo": true
+    },
+    {
+      "when": {
+        "kind": "gift",
+        "gift": "Finger Heart"
+      },
+      "action": "helper",
+      "combo": true,
+      "amount": 20000
+    },
+    {
+      "when": {
+        "kind": "gift",
+        "gift": "Ice Cream Cone"
+      },
+      "action": "jail",
+      "combo": true
+    },
+    {
+      "when": {
+        "kind": "gift",
+        "gift": "Perfume"
+      },
+      "action": "rain",
+      "combo": true,
+      "amount": 100000
+    },
+    {
+      "when": {
+        "kind": "gift",
+        "gift": "Doughnut"
+      },
+      "action": "reset",
+      "combo": true
     },
     {
       "when": {
@@ -563,26 +320,33 @@
       "when": {
         "kind": "gift",
         "gift": "",
-        "min_coins": 1000
+        "min_coins": 99,
+        "max_coins": 499
       },
-      "action": "helicopter"
+      "action": "garbage_truck",
+      "amount": 250000
     },
     {
       "when": {
         "kind": "gift",
         "gift": "",
-        "min_coins": 99,
+        "min_coins": 500,
         "max_coins": 999
       },
-      "action": "fire_truck"
+      "action": "fire_truck",
+      "amount": 250000
     },
     {
       "when": {
-        "kind": "likes",
-        "every": 1
+        "kind": "gift",
+        "gift": "",
+        "min_coins": 1000
       },
-      "action": "like_bar"
+      "action": "helicopter",
+      "amount": 1000000
     }
   ],
-  "events": []
+  "events": [
+    "likes"
+  ]
 }

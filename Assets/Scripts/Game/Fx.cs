@@ -298,6 +298,30 @@ public static class Fx
         return rainClip = Make("rain", d);
     }
 
+    // blato koje mlaz skida: dublji, pjeskoviti sum s pucketanjem (vrti se u krug ispod sistanja mlaza)
+    static AudioClip gritClip;
+    public static AudioClip MudGrit()
+    {
+        if (gritClip != null) return gritClip;
+        int rate = 44100, n = rate * 2;
+        var d = new float[n];
+        var rnd = new global::System.Random(31);
+        float lp = 0, bp = 0, crack = 0;
+        for (int i = 0; i < n; i++)
+        {
+            float w = (float)rnd.NextDouble() * 2f - 1f;
+            lp += (w - lp) * 0.18f;                 // srednje-niski sum
+            bp += (lp - bp) * 0.05f;
+            if (rnd.NextDouble() < 0.004) crack = ((float)rnd.NextDouble() * 2f - 1f) * 0.9f;
+            crack *= 0.93f;
+            float mod = 0.75f + 0.25f * Mathf.Sin(i * 2f * Mathf.PI * 7f / rate);
+            d[i] = ((lp - bp) * 1.6f * mod + crack * 0.5f) * 0.55f;
+        }
+        int fade = rate / 10;
+        for (int i = 0; i < fade; i++) { float k = i / (float)fade; d[n - fade + i] = d[n - fade + i] * (1 - k) + d[i] * k; }
+        return gritClip = Make("grit", d);
+    }
+
     // "ding" kad je parking mjesto cisto: zvono, dva tona
     static AudioClip dingClip;
     public static AudioClip Ding()

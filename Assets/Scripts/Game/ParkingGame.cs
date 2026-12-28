@@ -12,12 +12,7 @@ public class ParkingGame : MonoBehaviour
     {
         public float power = 5;
         public float wash_rate = 1100;     // koliko blata perac najvise opere u sekundi (tempo igre)            // jacina peraca
-        public float bag_dirt = 5000;      // tocno koliko doda jedna vreca (zajedno sa smecem iz nje)
-        public float truck_dirt = 250000;  // tocno koliko doda jedan kamion
-        public float heli_dirt = 1000000;  // tocno koliko doda jedan helikopter
         public float car_dirt = 1500;      // tocno koliko doda mrlja ulja kad auto ode
-        public float robot_clean = 20000;
-        public float fire_clean = 250000;
         public float day_dirt = 1000000;      // novi dan: TOCNO toliko na parkingu (blato + smece)
         public float wall_dirt = 500000;      // novi dan: TOCNO toliko na zidu
         public float wall_share = 25;         // % svakog gifta koji ide na zid
@@ -34,7 +29,6 @@ public class ParkingGame : MonoBehaviour
         public float monster_rate = 20000;    // blatno cudoviste: TOCNO toliko blata u sekundi dok je zivo
         public float monster_health = 15000;  // koliko pranja treba da ga ubijes (iste jedinice kao blato)
         public float rain_seconds = 30;       // koliko pada jedna kisa
-        public float rain_clean = 100000;     // TOCNO koliko ocisti jedna kisa
         public float save_seconds = 60;       // koliko vremena gledatelji imaju za SAVE kad padne meteor
         public float jail_seconds = 20;       // zatvor: sekundi po giftu (zbraja se)
         public float hold_seconds = 30;       // koliko dugo parking mora ostati cist za pobjedu
@@ -57,9 +51,15 @@ public class ParkingGame : MonoBehaviour
         public float leaderboard_size = 100;  // ljestvica: velicina u %
         public float leaderboard_x = 1;       // ljestvica: vodoravno %
         public float leaderboard_y = 12;      // ljestvica: okomito %
+        public float jail_max = 120;          // najvise sekundi zatvora odjednom
+        // meni igre (ESC > SETTINGS) i jednostavne postavke (SimpleSettings ih pretvori u ove gore)
+        public float start_dirt = -1;         // novi dan: TOCNO toliko ukupno (parking + zid + auti). -1 = zadano za velicinu
+        public string counter_place = "top", advanced = "";
     }
 
-    const int MaxViewerCars = 20, MaxBots = 8, MaxBalls = 30, MaxQueue = 300, StartCars = 22;
+    const int MaxViewerCars = 20, MaxBots = 8, MaxBalls = 30, MaxQueue = 300;
+    // auti koji stalno stoje: 22 na velikom parkingu, manje/vise po broju mjesta
+    static int StartCars => Mathf.Max(4, Mathf.RoundToInt(22f * ParkingWorld.Stalls / 144f));
     const float Coverage = 0.7f, CleanBelow = 300f;
     const int StartTrash = 160, MaxTrash = 260;
     public const float TrashValue = 150f;
@@ -130,18 +130,46 @@ public class ParkingGame : MonoBehaviour
     Cfg cfg = new Cfg();
     PlayerWasher player;
 
-    readonly Queue<string> mudQueue = new Queue<string>(), botQueue = new Queue<string>();
+    // svaki posao nosi TOCAN iznos koji je gledalac kupio. redovi nemaju gornju granicu koja baca giftove:
+    // kad je red dug, novi iznos se doda zadnjem poslu istog gledaoca (ili zadnjem uopce), nista se ne gubi
+    class Job { public string who; public long units; }
+    readonly List<Job> mudQueue = new List<Job>(), botQueue = new List<Job>();
+    // akcije koje stignu dok traje pobjeda / rezultati: cekaju novi dan, pa se odigraju
+    readonly Queue<TkAction> held = new Queue<TkAction>();
+    public bool WinBusy => winHold != null && winHold.Busy;
+    public bool MeteorBusy => saveEvent != null && saveEvent.Busy;
+
+    static void Put(List<Job> q, string who, long units, int cap)
+    {
+        if (units <= 0) return;
+        if (q.Count >= cap)
+        {
+            for (int i = q.Count - 1; i >= 0; i--) if (q[i].who == who) { q[i].units += units; return; }
+            q[q.Count - 1].units += units;
+            return;
+        }
+        q.Add(new Job { who = who, units = units });
+    }
     GarbageTruck truck;
     Helicopter heli;
-    struct BigEvent { public int kind; public string who; }   // 0 kamion, 1 helikopter, 2 vatrogasci
+    class BigEvent { public int kind; public string who; public long units; }   // 0 kamion, 1 helikopter, 2 vatrogasci
     FireTruck fire;
-    readonly Queue<BigEvent> bigQueue = new Queue<BigEvent>();
+    readonly List<BigEvent> bigQueue = new List<BigEvent>();
+
+    void PutBig(int kind, string who, long units)
+    {
+        if (units <= 0) return;
+        if (bigQueue.Count >= 20)
+            for (int i = bigQueue.Count - 1; i >= 0; i--)
+                if (bigQueue[i].kind == kind) { bigQueue[i].units += units; return; }
+        bigQueue.Add(new BigEvent { kind = kind, who = who, units = units });
+    }
     Cutscene cutscene;
     ParticleSystem paperFx;
     readonly List<ParkedCar> cars = new List<ParkedCar>();
     readonly List<HelperBot> bots = new List<HelperBot>();
     // vreca koja pada: sjena na tlu raste dok se priblizava
-    class Falling { public Transform t, blob; public Vector3 to, spinAxis; public string who; public float speed, spin; }
+    class Falling { public Transform t, blob; public Vector3 to, spinAxis; public string who; public float speed, spin; public long units; }
     readonly List<Falling> balls = new List<Falling>();
     const float DropHeight = 16f;
     readonly List<Vector3> fixedCarSpots = new List<Vector3>();
@@ -164,26 +192,39 @@ public class ParkingGame : MonoBehaviour
             new GameObject("ParkingGame").AddComponent<ParkingGame>();
     }
 
-    void OnEnable() { Tikkit.OnAction += Act; Tikkit.OnSettings += LoadSettings; }
-    void OnDisable() { Tikkit.OnAction -= Act; Tikkit.OnSettings -= LoadSettings; }
+    void OnEnable() { Tikkit.OnAction += Act; Tikkit.OnSettings += LoadSettings; Tikkit.OnEvent += OnTikkitEvent; }
+    void OnDisable() { Tikkit.OnAction -= Act; Tikkit.OnSettings -= LoadSettings; Tikkit.OnEvent -= OnTikkitEvent; }
 
-    void LoadSettings()
+    // prvi dan: postavke iz Tikkita stignu malo poslije pocetka (WebSocket). ako jos niko nista nije poslao,
+    // dan se napuni ponovo s TVOJIM pocetnim blatom
+    bool started, touched, gotSettings;
+
+    public void LoadSettings()
     {
         var c = Tikkit.Settings<Cfg>();
         if (c != null) cfg = c;
+        SimpleSettings.Apply(cfg);
+        if (c != null && !gotSettings)
+        {
+            gotSettings = true;
+            if (started && !touched && !WinBusy) { cfg = FixCfg(cfg); DayFill(); }
+        }
+        cfg = FixCfg(cfg);
+        ApplyVolume();
+        ViewerTags.ShowPictures = cfg.show_avatars;
+        if (Counter != null) Counter.Activity();
+    }
+
+    // sredi vrijednosti (nema negativnih, iznosi cijeli brojevi)
+    Cfg FixCfg(Cfg cfg)
+    {
         if (cfg.power <= 0) cfg.power = 5;
         if (cfg.wash_rate <= 0) cfg.wash_rate = 1100;
-        cfg.bag_dirt = Mathf.Max(0, Mathf.Round(cfg.bag_dirt));
-        cfg.truck_dirt = Mathf.Max(0, Mathf.Round(cfg.truck_dirt));
         cfg.car_dirt = Mathf.Max(0, Mathf.Round(cfg.car_dirt));
-        cfg.heli_dirt = Mathf.Max(0, Mathf.Round(cfg.heli_dirt));
-        cfg.robot_clean = Mathf.Max(0, Mathf.Round(cfg.robot_clean));
-        cfg.fire_clean = Mathf.Max(0, Mathf.Round(cfg.fire_clean));
         cfg.day_dirt = Mathf.Max(0, Mathf.Round(cfg.day_dirt));
         cfg.wall_dirt = Mathf.Max(0, Mathf.Round(cfg.wall_dirt));
         cfg.wall_share = Mathf.Clamp(cfg.wall_share, 0f, 100f);
         cfg.cars_dirt = Mathf.Max(0, Mathf.Round(cfg.cars_dirt));
-        cfg.rain_clean = Mathf.Max(0, Mathf.Round(cfg.rain_clean));
         cfg.likes_goal = Mathf.Max(1, Mathf.Round(cfg.likes_goal));
         cfg.likes_dirt = Mathf.Max(0, Mathf.Round(cfg.likes_dirt));
         cfg.monster_rate = Mathf.Max(0, Mathf.Round(cfg.monster_rate));
@@ -196,10 +237,27 @@ public class ParkingGame : MonoBehaviour
         if (cfg.results_seconds < 3) cfg.results_seconds = 15;
         if (cfg.counter_size <= 0) cfg.counter_size = 60;
         if (cfg.counter_title == null) cfg.counter_title = "";
-        if (fps != null && !PlayerPrefs.HasKey("pw_fps")) fps.show = cfg.show_fps;   // pauza meni ima prednost
-        AudioListener.volume = Mathf.Clamp01(cfg.volume / 100f);
-        ViewerTags.ShowPictures = cfg.show_avatars;
+        return cfg;
     }
+
+    // glasnoca = Tikkit/ADVANCED (volume) x pauza meni (SOUNDS), nijedno ne pregazi drugo
+    public void ApplyVolume() => AudioListener.volume = Mathf.Clamp01(cfg.volume / 100f) * Mathf.Clamp01(PauseMenu.SoundPref);
+
+    // velicina parkinga (meni igre > SETTINGS) i samo jedan Tikkit kad se scena ponovo ucita
+    void Awake()
+    {
+        ParkingWorld.Configure(PlayerPrefs.GetInt("pw_size", 2));
+        var tk = FindObjectsByType<Tikkit>(FindObjectsSortMode.None);
+        if (tk.Length > 1)
+            foreach (var t in tk)
+                if (t.gameObject.scene == gameObject.scene) { DestroyImmediate(t.gameObject); break; }
+    }
+
+    // pocetno blato prilagodeno velicini parkinga (zid po duzini zida). postavke vrijede za veliki parking
+    // pocetno blato: SimpleSettings ga vec podijeli na parking / zid / aute (zbroj TOCNO START DIRT iz menija igre)
+    long DayLot => (long)cfg.day_dirt;
+    long DayWall => (long)cfg.wall_dirt;
+    long DayCars => (long)cfg.cars_dirt;
 
     void Start()
     {
@@ -223,6 +281,7 @@ public class ParkingGame : MonoBehaviour
         var gm = groundMat = new Material(gs);
         gm.SetTexture("_Mask", Dirt.tex);
         gm.SetVector("_Lot", ParkingWorld.Lot);
+        gm.SetFloat("_Blocks", ParkingWorld.Blocks);
         gm.SetTexture("_Noise", Fx.NoiseTexture());
         var world = ParkingWorld.Build(gm);
         JetMat = new Material(Resources.Load<Shader>("PeracinaUnlit"));
@@ -266,7 +325,9 @@ public class ParkingGame : MonoBehaviour
         player.Init(this);
 
         Models.Prewarm();   // pripremi sve modele odmah, da se igra ne zakoci kad se prvi put pojave
+        LoadSettings();     // ako je Tikkit vec poslao postavke, prvi dan ih koristi
         DayFill();
+        started = true;
         Viewers.host = this;
         gameObject.AddComponent<ViewerTags>();
         cutscene = gameObject.AddComponent<Cutscene>();
@@ -279,7 +340,7 @@ public class ParkingGame : MonoBehaviour
         {
             float m = player.CleanedLastMinute;
             if (m < 1f) return "wash for a minute to measure your speed";
-            return "you clean " + DirtCounter.Fmt(m) + " / min  ->  full lot (" + DirtCounter.Fmt(cfg.day_dirt) + ") ~ " + (cfg.day_dirt / m).ToString("0") + " min";
+            return "you clean " + DirtCounter.Fmt(m) + " / min  ->  full lot (" + DirtCounter.Fmt(DayLot) + ") ~ " + (DayLot / m).ToString("0") + " min";
         };
 #if !UNITY_EDITOR
         fps.show = cfg.show_fps;
@@ -348,19 +409,55 @@ public class ParkingGame : MonoBehaviour
 
     // ---------- akcije iz tikkita ----------
 
+    // iznosi kad akcija nema izabran iznos (stara pravila): toliko po giftu
+    public static long DefaultUnits(string action)
+    {
+        switch (action)
+        {
+            case "add_mud": return 5000;
+            case "garbage_truck": return 250000;
+            case "helicopter": return 1000000;
+            case "helper": return 20000;
+            case "fire_truck": return 250000;
+            case "rain": return 100000;
+            case "mud_monster": return 100000;
+            default: return 0;
+        }
+    }
+
+    // akcije s iznosom: amount = TOCNO toliko blata (Tikkit vec pomnozi s combom). bez iznosa: zadano x broj giftova
+    static long UnitsOf(TkAction a, long gifts, out bool picked)
+    {
+        long def = DefaultUnits(a.action);
+        picked = a.amount > gifts && a.amount >= 100;
+        if (picked) return a.amount;
+        long n = a.amount > 0 ? a.amount : gifts;
+        return def * System.Math.Max(1L, System.Math.Min(n, 100000L));
+    }
+
     void Act(TkAction a)
     {
-        int n = (int)Mathf.Clamp(a.amount <= 0 ? 1 : a.amount, 1, MaxQueue);
+        if (a == null) return;
+        if (WinBusy) { Viewers.Remember(a.user); held.Enqueue(a); return; }   // pobjeda/rezultati: odigra se na novom danu
+        touched = true;
+        long gifts = a.gift != null && a.gift.count > 1 ? a.gift.count : 1;
+        long times = a.amount > 0 ? a.amount : gifts;
+        int n = (int)System.Math.Max(1L, System.Math.Min(times, 100000L));
+        long units = UnitsOf(a, gifts, out _);
         Viewers.Remember(a.user);
         if (Counter != null) Counter.Activity();
         string who = NickOf(a.user);
         switch (a.action)
         {
-            case "add_mud":
-                for (int i = 0; i < n && mudQueue.Count < MaxQueue; i++) mudQueue.Enqueue(who);
+            case "add_mud":     // vrece: do 10 vreca po giftu, iznos tocno podijeljen
+            {
+                int bags = (int)System.Math.Max(1L, System.Math.Min(10L, units / 5000L));
+                long each = units / bags, rest = units - each * bags;
+                for (int i = 0; i < bags; i++) Put(mudQueue, who, each + (i == 0 ? rest : 0), MaxQueue);
                 break;
+            }
             case "helper":   // robot
-                for (int i = 0; i < n && botQueue.Count < 50; i++) botQueue.Enqueue(who);
+                Put(botQueue, who, units, 50);
                 break;
             case "turbo":
                 float add = Mathf.Max(0f, cfg.turbo_seconds) * n;
@@ -369,13 +466,13 @@ public class ParkingGame : MonoBehaviour
                 TurboBy = who;
                 break;
             case "helicopter":
-                for (int i = 0; i < n && bigQueue.Count < 20; i++) bigQueue.Enqueue(new BigEvent { kind = 1, who = who });
+                PutBig(1, who, units);
                 break;
             case "garbage_truck":
-                for (int i = 0; i < n && bigQueue.Count < 20; i++) bigQueue.Enqueue(new BigEvent { kind = 0, who = who });
+                PutBig(0, who, units);
                 break;
             case "reset":      // meteor: SAVE ili sve opet prljavo
-                for (int i = 0; i < n; i++) saveEvent.Queue(who);
+                for (int i = 0; i < n && i < 50; i++) saveEvent.Queue(who);
                 break;
             case "save":
                 saveEvent.Save(who);
@@ -386,14 +483,14 @@ public class ParkingGame : MonoBehaviour
             case "free":
                 jail.Free(who);
                 break;
-            case "mud_monster": // blatno cudoviste: pljuje blato dok ga ne operes
-                monsters.Add(who, n);
+            case "mud_monster": // blatno cudoviste: pljuje TOCNO units blata (ili manje, ako ga ubijes prije)
+                monsters.Add(who, units);
                 break;
-            case "like_bar":    // lajkovi pune traku ispod brojaca (amount = broj lajkova)
-                AddLikes(a.amount <= 0 ? 1 : a.amount);
+            case "like_bar":    // stara pravila: i dalje rade, ali lajkovi idu sami (events: likes)
+                if (!likeEvents) AddLikes(a.amount <= 0 ? 1 : a.amount);
                 break;
             case "rain":        // kisa: polako pere cijeli parking
-                rain.Add(who, n);
+                rain.Add(who, units);
                 break;
             case "clean_all":   // sve odmah cisto (pa HOLD FOR THE WIN kao inace)
                 CleanAll(who);
@@ -406,9 +503,51 @@ public class ParkingGame : MonoBehaviour
                 Show("WINS RESET", 3f);
                 break;
             case "fire_truck":
-                for (int i = 0; i < n && bigQueue.Count < 20; i++) bigQueue.Enqueue(new BigEvent { kind = 2, who = who });
+                PutBig(2, who, units);
                 break;
         }
+    }
+
+    // lajkovi direktno s TikToka (events: likes, delta = novi lajkovi), bez pravila u Tikkitu
+    bool likeEvents;
+    void OnTikkitEvent(TkEvent e)
+    {
+        if (e == null || e.type != "likes" || e.delta <= 0) return;
+        likeEvents = true;
+        if (WinBusy) { pendingLikes += e.delta; return; }
+        AddLikes(e.delta);
+    }
+    long pendingLikes;
+
+    // ostatak placenog ciscenja odmah: najprljavija mjesta na parkingu, pa auti, pa blato koje ceka. vraca bajtove
+    public long CleanAnywhere(long budget)
+    {
+        long done = 0;
+        for (int k = 0; k < 4000 && budget > 0 && (Dirt.SumBytes > 0 || CarBytes > 0); k++)
+        {
+            long got = 0;
+            if (Dirt.SumBytes > 0)
+            {
+                got = Dirt.Wash(Dirt.DirtiestNear(Vector3.zero, ParkingWorld.Reach), 1.3f, 1f, budget);
+                if (got <= 0 && Dirt.DirtiestAnywhere(out var dp)) got = Dirt.Wash(dp, 1.3f, 1f, budget);
+            }
+            else
+                foreach (var c in CarMudList)
+                    if (c.SumBytes > 0 && c.DirtiestPoint(out var cp)) { got = c.Wash(cp, 0.8f, budget); break; }
+            if (got <= 0) break;
+            budget -= got;
+            done += got;
+        }
+        if (budget > 0) done += TakeOverflow(budget);
+        return done;
+    }
+
+    // novi dan poslije pobjede: sve sto je stiglo za vrijeme proslave
+    public void ReleaseHeld()
+    {
+        int guard = 0;
+        while (held.Count > 0 && !WinBusy && guard++ < 1000) Act(held.Dequeue());
+        if (pendingLikes > 0 && !WinBusy) { long l = pendingLikes; pendingLikes = 0; AddLikes(l); }
     }
 
     static string NickOf(TkUser u) => Viewers.Name(u);
@@ -450,7 +589,7 @@ public class ParkingGame : MonoBehaviour
         if (Time.time > nextProgress)
         {
             nextProgress = Time.time + 0.25f;
-            float day = Mathf.Max(1f, cfg.day_dirt + cfg.wall_dirt + cfg.cars_dirt);
+            float day = Mathf.Max(1f, DayLot + DayWall + DayCars);
             Tikkit.Progress(1f - DirtLeft / day, "dirt left " + DirtCounter.Fmt(DirtLeft));
         }
     }
@@ -467,27 +606,28 @@ public class ParkingGame : MonoBehaviour
             var blob = Fx.Blob(null, 1f, 1f, 0.5f);
             blob.position = to + Vector3.up * 0.01f;
             blob.localScale = Vector3.one * 0.2f;
-            var bagWho = mudQueue.Dequeue();
-            balls.Add(new Falling { t = b.transform, blob = blob, to = to, who = bagWho, speed = 3f, spinAxis = Random.onUnitSphere, spin = Random.Range(180f, 400f) });
+            var job = mudQueue[0]; mudQueue.RemoveAt(0);
+            var bagWho = job.who;
+            balls.Add(new Falling { t = b.transform, blob = blob, to = to, who = bagWho, units = job.units, speed = 3f, spinAxis = Random.onUnitSphere, spin = Random.Range(180f, 400f) });
             ViewerTags.Add(b.transform, bagWho, 1.1f, 4.5f);
         }
 
         // kamioni i helikopteri redom. s cutscenama: jedno po jedno, svako sa svojom cutscenom
         if (bigQueue.Count > 0)
         {
-            var next = bigQueue.Peek();
+            var next = bigQueue[0];
             bool same = next.kind == 0 ? truck != null : next.kind == 1 ? heli != null : fire != null;
             bool busy = same || (cfg.cutscenes && cutscene.Playing);
             if (!busy)
             {
-                bigQueue.Dequeue();
+                bigQueue.RemoveAt(0);
                 MonoBehaviour v;
                 string title;
                 Color col;
                 float h;
-                if (next.kind == 1) { v = heli = Helicopter.Create(this, next.who); title = "HELICOPTER!"; col = new Color(0.4f, 1f, 0.4f); h = 4.5f; }
-                else if (next.kind == 2) { v = fire = FireTruck.Create(this, next.who); title = "FIRE TRUCK!"; col = new Color(1f, 0.32f, 0.25f); h = 6.4f; }
-                else { v = truck = GarbageTruck.Create(this, next.who); title = "GARBAGE TRUCK!"; col = new Color(1f, 0.6f, 0.2f); h = 5.2f; }
+                if (next.kind == 1) { v = heli = Helicopter.Create(this, next.who, next.units); title = "HELICOPTER!"; col = new Color(0.4f, 1f, 0.4f); h = 4.5f; }
+                else if (next.kind == 2) { v = fire = FireTruck.Create(this, next.who, next.units); title = "FIRE TRUCK!"; col = new Color(1f, 0.32f, 0.25f); h = 6.4f; }
+                else { v = truck = GarbageTruck.Create(this, next.who, next.units); title = "GARBAGE TRUCK!"; col = new Color(1f, 0.6f, 0.2f); h = 5.2f; }
                 ViewerTags.Add(v.transform, next.who, h);
                 if (cfg.cutscenes) cutscene.Play(v, next.who, title, col);
             }
@@ -495,7 +635,8 @@ public class ParkingGame : MonoBehaviour
 
         if (botQueue.Count > 0 && bots.Count < MaxBots)
         {
-            var bot = HelperBot.Create(this, botQueue.Dequeue(), 90f);
+            var bj = botQueue[0]; botQueue.RemoveAt(0);
+            var bot = HelperBot.Create(this, bj.who, 90f, bj.units);
             bots.Add(bot);
             ViewerTags.Add(bot.transform, bot.nick, 0.9f, 9999f, 0.42f);   // roboti: manja oznaka
         }
@@ -557,8 +698,8 @@ public class ParkingGame : MonoBehaviour
         AudioSource.PlayClipAtPoint(splatSound, to + Vector3.up, Mathf.Clamp01(1.2f - dist / 40f));
         if (dist < 12f) player.Shake(Mathf.Lerp(1.2f, 0.2f, dist / 12f));
 
-        // tocno bag_dirt: vreca i smece iz nje (po TrashValue) + ostatak kao blato
-        long total = (long)cfg.bag_dirt;
+        // tocno kupljeni iznos: vreca i smece iz nje (po TrashValue) + ostatak kao blato
+        long total = f.units;
         int pieces = 0;   // ukljucujuci samu vrecu
         if (total >= (long)TrashValue && Models.HasBags)
             pieces = 1 + (Models.HasTrash ? Mathf.Min(Random.Range(2, 5), (int)(total / (long)TrashValue) - 1) : 0);
@@ -637,13 +778,13 @@ public class ParkingGame : MonoBehaviour
         trash.Clear();
         liveTrash = 0;
         overflowBytes = 0;
-        long lot = (long)cfg.day_dirt;
+        long lot = DayLot;
         int pieces = (int)System.Math.Min(StartTrash, lot / ((long)TrashValue * 6));   // smece najvise ~1/6 iznosa
         int made = 0;
         for (int n = 0; n < pieces; n++) { int before = liveTrash; SpawnTrash(Dirt.RandomPoint(1f)); if (liveTrash > before) made++; }
         FillLot((lot - made * (long)TrashValue) * DirtMap.Unit);
-        if (walls != null) walls.Fill((long)cfg.wall_dirt);
-        FillCars((long)cfg.cars_dirt);
+        if (walls != null) walls.Fill(DayWall);
+        FillCars(DayCars);
     }
 
     // TOCNO "units" po svim autima koji stalno stoje (podjednako, ostatak na prve). sto ne stane ide na parking
@@ -702,13 +843,12 @@ public class ParkingGame : MonoBehaviour
     {
         if (likes <= 0) return;
         LikesNow += likes;
-        int guard = 0;
-        while (LikesNow >= LikesGoal && guard++ < 20)
-        {
-            LikesNow -= LikesGoal;
-            if (LikesClean) LikesCleanNow(LikesDirt); else LikesAddNow(LikesDirt);
-        }
-        if (LikesNow >= LikesGoal) LikesNow %= LikesGoal;
+        // svako punjenje trake se racuna: 3 punjenja odjednom = jedan efekt x3 (nista se ne baca)
+        long fills = LikesNow / LikesGoal;
+        if (fills <= 0) return;
+        LikesNow -= fills * LikesGoal;
+        long u = LikesDirt * System.Math.Min(fills, 1000L);
+        if (LikesClean) LikesCleanNow(u); else LikesAddNow(u);
     }
 
     // puna traka: TOCNO units blata ispred tebe
@@ -749,6 +889,7 @@ public class ParkingGame : MonoBehaviour
     // akcija clean_all: TOCNO sve sto je ostalo (parking, zid, smece) nestane i ide na ime tko je poslao
     void CleanAll(string who)
     {
+        monsters.KillNow();     // i cudoviste nestane (njegovo blato padne pa se odmah ocisti)
         long before = (long)System.Math.Round(DirtLeft);
         foreach (var t in trash) if (t != null && !t.Gone) Destroy(t.gameObject);
         trash.Clear();
@@ -785,10 +926,10 @@ public class ParkingGame : MonoBehaviour
     {
         double before = DirtLeft;
         long lotNow = Dirt.SumBytes + overflowBytes;
-        long lotDay = System.Math.Max(0, (long)cfg.day_dirt - liveTrash * (long)TrashValue) * DirtMap.Unit;
+        long lotDay = System.Math.Max(0, DayLot - liveTrash * (long)TrashValue) * DirtMap.Unit;
         if (lotNow < lotDay) { overflowBytes = 0; FillLot(lotDay); }
-        if (walls != null && walls.Map.SumBytes < (long)cfg.wall_dirt * DirtMap.Unit) walls.Fill((long)cfg.wall_dirt);
-        if (CarBytes < (long)cfg.cars_dirt * DirtMap.Unit) FillCars((long)cfg.cars_dirt);
+        if (walls != null && walls.Map.SumBytes < DayWall * DirtMap.Unit) walls.Fill(DayWall);
+        if (CarBytes < DayCars * DirtMap.Unit) FillCars(DayCars);
         return (long)System.Math.Round(DirtLeft - before);
     }
 

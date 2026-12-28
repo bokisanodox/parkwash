@@ -70,7 +70,7 @@ Shader "Peracina/Wall"
                 // blato malo curi prema dolje
                 float m = SAMPLE_TEXTURE2D(_Mask, sampler_Mask, uv).r;
                 float t = m + (fbm(float2(p.x * 7.0, p.y * 2.5)) - 0.5) * 0.4;
-                return smoothstep(0.28, 0.4, t);
+                return smoothstep(0.325, 0.345, t);   // ostar rub kao na tlu
             }
 
             half4 frag (Varyings i) : SV_Target
@@ -91,7 +91,8 @@ Shader "Peracina/Wall"
                 float4 st = SAMPLE_TEXTURE2D(_Mask, my_point_clamp_sampler, i.uv);
                 float stamp = round(st.g * 255) + round(st.b * 255) * 256;
                 float age = fmod(_WetNow - stamp + 65536.0, 65536.0) * 0.1;
-                float wet = saturate(1 - age / 3.5);
+                float wet = saturate(1 - age / 8.0);
+                wet = wet * wet * (3 - 2 * wet);
                 alb *= lerp(1.0, 0.72, wet);
                 gloss = lerp(gloss, 0.85, wet);
 

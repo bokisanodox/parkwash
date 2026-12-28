@@ -60,9 +60,35 @@ public static class Models
         if (ft != null) MeshBake.Get(ft, "Cannon_");
     }
 
+    // novi auti (ParkModels.bytes) i koliko se cesto pojavljuju; boja karoserije je nasumicna iz palete
+    static readonly (string name, int weight)[] kitCars = { ("car_sedan", 6), ("car_hatch", 5), ("car_suv", 5), ("car_van", 3), ("car_pickup", 3), ("car_taxi", 1) };
+    static readonly Color[] paints =
+    {
+        new Color(0.86f, 0.16f, 0.14f), new Color(0.16f, 0.42f, 0.9f), new Color(0.94f, 0.94f, 0.92f), new Color(0.16f, 0.17f, 0.2f),
+        new Color(0.7f, 0.73f, 0.78f), new Color(0.15f, 0.62f, 0.32f), new Color(0.98f, 0.56f, 0.12f), new Color(0.56f, 0.24f, 0.78f),
+        new Color(0.2f, 0.72f, 0.82f), new Color(0.96f, 0.4f, 0.6f),
+    };
+
+    static bool KitCar(Transform parent, bool shadows)
+    {
+        int total2 = 0;
+        foreach (var c in kitCars) if (ParkKit.Has(c.name)) total2 += c.weight;
+        if (total2 == 0) return false;
+        int pick = Random.Range(0, total2);
+        foreach (var c in kitCars)
+        {
+            if (!ParkKit.Has(c.name)) continue;
+            if (pick >= c.weight) { pick -= c.weight; continue; }
+            var paint = c.name == "car_taxi" ? new Color(1f, 0.8f, 0.1f) : paints[Random.Range(0, paints.Length)];
+            return ParkKit.Spawn(c.name, parent, Vector3.zero, Quaternion.identity, 1f, shadows, paint) != null;
+        }
+        return false;
+    }
+
     // nasumican auto pod parent, okrenut po z, dug "length" metara. false = nema modela
     public static bool Car(Transform parent, float length, bool shadows)
     {
+        if (KitCar(parent, shadows)) return true;
         if (cars == null) LoadCars();
         if (cars.Length == 0) return false;
         int pick = Random.Range(0, total), i = 0;
@@ -76,6 +102,7 @@ public static class Models
     // smetlarski kamion (Kenney garbage-truck), okrenut po z, dug "length" metara
     public static bool Truck(Transform parent, float length)
     {
+        if (ParkKit.Spawn("garbage_truck", parent, Vector3.zero, Quaternion.identity, length / 8.5f) != null) return true;
         var prefab = Resources.Load<GameObject>("Cars/garbage-truck");
         if (prefab == null) return false;
         var b = MeshBake.Get(prefab);
@@ -87,6 +114,19 @@ public static class Models
     // helikopter (Assets/Resources/Models/Helicopter.fbx): nos po z, dug "length", sredina u (0,0,0). rotori ostaju zasebni
     public static bool Helicopter(Transform parent, float length, List<Transform> rotors)
     {
+        if (ParkKit.Has("heli_body"))
+        {
+            // tijelo sredinom u (0,0,0) kao prije; rotori zasebno (glavni se vrti oko y, repni oko x)
+            var bb = ParkKit.BoundsOf("heli_body");
+            float k = length / Mathf.Max(bb.size.z, 0.01f);
+            var off = -bb.center * k;
+            ParkKit.Spawn("heli_body", parent, off, Quaternion.identity, k);
+            var main = ParkKit.Spawn("heli_rotor", parent, off + new Vector3(0, 2.86f, 0.6f) * k, Quaternion.identity, k, true, Color.white, "Rotor_Main");
+            var tail = ParkKit.Spawn("heli_tail", parent, off + new Vector3(0.3f, 1.95f, -6.05f) * k, Quaternion.identity, k, false, Color.white, "Rotor_Tail");
+            if (main != null) rotors.Add(main.transform);
+            if (tail != null) rotors.Add(tail.transform);
+            return true;
+        }
         var prefab = Resources.Load<GameObject>("Models/Helicopter");
         if (prefab == null) return false;
         var b = MeshBake.Get(prefab, "Rotor_");
@@ -114,6 +154,25 @@ public static class Models
     public static bool FireTruck(Transform parent, float length, List<Transform> turret, out Vector3 tip, out Material red, out Material blue)
     {
         tip = Vector3.zero; red = blue = null;
+        if (ParkKit.Has("fire_truck"))
+        {
+            float k = length / 8f;
+            ParkKit.Spawn("fire_truck", parent, Vector3.zero, Quaternion.identity, k);
+            var t = ParkKit.Spawn("fire_turret", parent, new Vector3(0, 3.08f, 0.9f) * k, Quaternion.identity, k, true, Color.white, "Cannon_Turret");
+            if (t != null)
+            {
+                turret.Add(t.transform);
+                tip = t.transform.TransformPoint(new Vector3(0, 0.62f, 1.45f));
+            }
+            red = Lamp(new Color(3.2f, 0.25f, 0.2f));
+            blue = Lamp(new Color(0.3f, 0.6f, 3.6f));
+            for (int i = 0; i < 2; i++)
+            {
+                var l = ParkKit.Spawn("fire_lamp", parent, new Vector3(i == 0 ? -0.45f : 0.45f, 3.08f, 2.7f) * k, Quaternion.identity, k, false, Color.white, "Siren");
+                if (l != null) l.GetComponent<MeshRenderer>().sharedMaterial = i == 0 ? red : blue;
+            }
+            return true;
+        }
         var prefab = Resources.Load<GameObject>("Models/FireTruck");
         if (prefab == null) return false;
         var b = MeshBake.Get(prefab, "Cannon_");
@@ -247,6 +306,7 @@ public static class Models
     // bilo koji model (npr. "Cars/cone") na mjesto, visok "size" metara
     public static bool Prop(string path, Transform parent, Vector3 pos, float size, float yaw = 0)
     {
+        if (path == "Cars/cone" && ParkKit.Spawn("cone", parent, pos, Quaternion.Euler(0, yaw, 0), size / 0.71f) != null) return true;
         var prefab = Resources.Load<GameObject>(path);
         if (prefab == null) return false;
         var b = MeshBake.Get(prefab);
@@ -261,6 +321,7 @@ public static class Models
     // prodavnica (Assets/Resources/Models/TikkitStore.fbx). fasada na "pos", gleda prema -z (parking)
     public static bool Store(Transform parent, Vector3 pos)
     {
+        if (ParkKit.Spawn("store", parent, pos, Quaternion.identity, 1f, true, Color.white, "Store") != null) return true;
         var prefab = Resources.Load<GameObject>("Models/TikkitStore");
         if (prefab == null) return false;
         var b = MeshBake.Get(prefab);
@@ -312,6 +373,17 @@ public static class Models
     // kolica za kupovinu (Models/Cart.fbx), s colliderom da se ne prolazi kroz njih
     public static bool Cart(Transform parent, Vector3 pos, float yaw)
     {
+        if (ParkKit.Has("cart"))
+        {
+            var cr = new GameObject("Cart").transform;
+            cr.SetParent(parent, false);
+            cr.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw, 0));
+            ParkKit.Spawn("cart", cr, Vector3.zero, Quaternion.identity);
+            var bx = cr.gameObject.AddComponent<BoxCollider>();
+            bx.center = new Vector3(0, 0.55f, 0);
+            bx.size = new Vector3(0.7f, 1.1f, 1.05f);
+            return true;
+        }
         var prefab = Resources.Load<GameObject>("Models/Cart");
         if (prefab == null) return false;
         var b = MeshBake.Get(prefab);

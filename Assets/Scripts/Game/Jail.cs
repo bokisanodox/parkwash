@@ -23,7 +23,9 @@ public class Jail : MonoBehaviour
     {
         if (seconds <= 0f) return;
         bool was = Active;
-        until = Mathf.Max(Time.time, until) + seconds;
+        // najvise jail_max sekundi zatvora odjednom (ADVANCED), da streamer ne bude zatvoren satima
+        float max = Mathf.Max(5f, game.Settings.jail_max);
+        until = Mathf.Min(Mathf.Max(Time.time, until) + seconds, Time.time + max);
         total = until - Time.time;
         by = who ?? "";
         jailers = was ? jailers + 1 : 1;

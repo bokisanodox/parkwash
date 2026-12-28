@@ -15,7 +15,10 @@ public class PlayerWasher : MonoBehaviour
     ParticleSystem splash, mist, chunks, sparks, drops, sheet;
     Material jetMat;
     bool turboLook;
-    AudioSource hiss;
+    AudioSource hiss, grit;
+    ParticleSystem flakes, foam;
+    float mudLevel;          // 0..1: koliko upravo skidas blato (zvuk, trzaj)
+    bool mudThisFrame;
     float yaw, pitch = 12f, cleaned, nextReport, shake, recoil;
     bool wasOnGround;
     Vector3 lastHit;
@@ -38,7 +41,7 @@ public class PlayerWasher : MonoBehaviour
         }
         // tijelo s CharacterControllerom (ne prolazi kroz aute, lampe ni rub parkinga), kamera mu je u glavi
         body = new GameObject("Player").transform;
-        body.position = new Vector3(0, 0.05f, -24);
+        body.position = new Vector3(0, 0.05f, -ParkingWorld.Lot.y / 2f + 6f);   // juzni dio parkinga, gleda prema prodavnici
         cc = body.gameObject.AddComponent<CharacterController>();
         cc.height = 1.8f;
         cc.radius = 0.35f;
@@ -77,6 +80,15 @@ public class PlayerWasher : MonoBehaviour
         mist = Fx.System("mist", new Color(1f, 1f, 1f, 0.04f), new Color(0.85f, 0.93f, 1f, 0.02f), 0.35f, 0.7f, -0.05f, 120, 1.5f);
         chunks = Fx.System("chunks", new Color(0.36f, 0.25f, 0.12f), new Color(0.22f, 0.15f, 0.07f), 0.13f, 0.8f, 2.2f, 800);
 
+        // komadi blata koji se ljuste i lete (vrte se), i pjena koja ostane na mjestu udarca
+        flakes = Fx.System("mud flakes", new Color(0.3f, 0.2f, 0.09f), new Color(0.2f, 0.13f, 0.06f), 0.1f, 0.9f, 3.4f, 900);
+        foam = Fx.System("foam", new Color(1f, 1f, 1f, 0.55f), new Color(0.92f, 0.96f, 1f, 0f), 0.3f, 1.3f, -0.02f, 500, 1.7f);
+        grit = gameObject.AddComponent<AudioSource>();
+        grit.clip = Fx.MudGrit();
+        grit.loop = true;
+        grit.volume = 0;
+        grit.Play();
+
         hiss = gameObject.AddComponent<AudioSource>();
         hiss.clip = Fx.WasherLoop();
         hiss.loop = true;
@@ -88,6 +100,16 @@ public class PlayerWasher : MonoBehaviour
 
     bool LoadGunModel()
     {
+        // novi perac (ParkModels.bytes): mlaznica gleda +z, vrh na (0, .04, 1.05)
+        var kg = ParkKit.Spawn("washer_gun", gun, Vector3.zero, Quaternion.identity, 1f, false, Color.white);
+        if (kg != null)
+        {
+            tip = new GameObject("Tip").transform;
+            tip.SetParent(kg.transform, false);
+            tip.localPosition = new Vector3(0, 0.04f, 1.05f);
+            gunRest = new Vector3(0.22f, -0.27f, 0.36f);
+            return true;
+        }
         var prefab = Resources.Load<GameObject>("Models/WasherGun");
         if (prefab == null) return false;
         var b = MeshBake.Get(prefab);
@@ -216,9 +238,13 @@ public class PlayerWasher : MonoBehaviour
         transform.localRotation = Quaternion.Euler(pitch + jitter.x, jitter.y, 0);
 
         recoil = Mathf.Lerp(recoil, on ? 1f : 0f, Time.deltaTime * 12f);
-        gun.localPosition = gunRest + new Vector3(0, 0.01f, -0.035f) * recoil
-                            + new Vector3(Mathf.PerlinNoise(tt * 1.7f, 5f) - 0.5f, Mathf.PerlinNoise(9f, tt * 1.7f) - 0.5f, 0) * 0.008f * recoil;
-        gun.localRotation = Quaternion.LookRotation(new Vector3(0, 0, 9f) - gunRest) * Quaternion.Euler(-4f * recoil, 0, 0);
+        // trzaj: pistolj se odgurne kad krene mlaz i drhti, jace kad skida blato (i na turbu)
+        float shakeK = 0.008f + 0.012f * mudLevel + (game.TurboLeft > 0f ? 0.006f : 0f);
+        float buzz = Mathf.Sin(tt * 61f) * 0.0025f * recoil * (0.5f + mudLevel);
+        gun.localPosition = gunRest + new Vector3(0, 0.01f, -0.04f - 0.015f * mudLevel) * recoil
+                            + new Vector3(Mathf.PerlinNoise(tt * 2.3f, 5f) - 0.5f, Mathf.PerlinNoise(9f, tt * 2.3f) - 0.5f, 0) * shakeK * recoil
+                            + new Vector3(0, buzz, 0);
+        gun.localRotation = Quaternion.LookRotation(new Vector3(0, 0, 9f) - gunRest) * Quaternion.Euler(-4f * recoil - 2.5f * mudLevel * recoil + buzz * 120f, 0, 0);
 
         Spray(on);
     }
@@ -227,7 +253,12 @@ public class PlayerWasher : MonoBehaviour
     {
         hiss.volume = Mathf.MoveTowards(hiss.volume, on ? 0.55f : 0f, Time.deltaTime * 4f);
         bool turbo = game.TurboLeft > 0f;
-        hiss.pitch = (turbo ? 1.15f : 1f) + Random.Range(-0.01f, 0.01f);
+        // na blatu mlaz zvuci dublje i "pjeskovito", na cistom svjetlije
+        mudLevel = Mathf.MoveTowards(mudLevel, on && mudThisFrame ? 1f : 0f, Time.deltaTime * (mudThisFrame ? 8f : 3f));
+        mudThisFrame = false;
+        hiss.pitch = (turbo ? 1.15f : 1f) * Mathf.Lerp(1.05f, 0.9f, mudLevel) + Random.Range(-0.01f, 0.01f);
+        grit.volume = Mathf.MoveTowards(grit.volume, on ? mudLevel * 0.55f : 0f, Time.deltaTime * 6f);
+        grit.pitch = (turbo ? 1.1f : 1f) + Random.Range(-0.02f, 0.02f);
         if (turbo != turboLook) SetTurboLook(turbo);
         core.enabled = outer.enabled = on;
         // perac ima brzinu: svake sekunde smije skinuti najvise wash_rate (turbo brze). kad mases prebrzo, ostaju trake
@@ -279,6 +310,8 @@ public class PlayerWasher : MonoBehaviour
                 Impact(end, Vector3.up, back, turbo, got > 0.5f);
                 int bits = Mathf.Clamp(Mathf.RoundToInt(got / 25f), 0, 10);
                 if (bits > 0) Fx.Burst(chunks, end, bits, 4f, 2.5f, back * 0.8f);
+                if (got > 0.5f) Flakes(end, Vector3.up, back, got);
+                Foam(end, Vector3.up);
             }
             if (wall)
             {
@@ -289,12 +322,14 @@ public class PlayerWasher : MonoBehaviour
                 cleaned += wb / (float)DirtMap.Unit;
                 lastWallHit = end;
                 Impact(end, wh.normal, wh.normal, turbo, wb > 0);
+                if (wb > 0) Flakes(end, wh.normal, wh.normal, wb / (float)DirtMap.Unit);
             }
             if (mon)
             {
                 long mb = monster.Wash(WashBudget, end);
                 bank -= mb;
                 Impact(end, mh.normal, mh.normal, turbo, mb > 0);
+                if (mb > 0) Flakes(end, mh.normal, mh.normal, mb / (float)DirtMap.Unit);
             }
             if (car)
             {
@@ -304,6 +339,8 @@ public class PlayerWasher : MonoBehaviour
                 bank -= cb;
                 cleaned += cb / (float)DirtMap.Unit;
                 Impact(end, ch.normal, ch.normal, turbo, cb > 0);
+                if (cb > 0) Flakes(end, ch.normal, ch.normal, cb / (float)DirtMap.Unit);
+                Foam(end, ch.normal);
             }
             wasOnGround = ground;
             wasOnWall = wall;
@@ -322,6 +359,45 @@ public class PlayerWasher : MonoBehaviour
     }
 
     // udarac mlaza: kapljice se razlete u lepezu oko tocke, odbijaju se od podloge
+    // komadi blata: odlijecu od mjesta pranja, vrte se i padaju. vise skinutog blata = vise komada
+    void Flakes(Vector3 p, Vector3 n, Vector3 back, float units)
+    {
+        mudThisFrame = true;
+        int count = Mathf.Clamp(Mathf.RoundToInt(units / 6f), 1, 7);
+        var e = new ParticleSystem.EmitParams { applyShapeToPosition = false };
+        var t1 = Vector3.Cross(n, Mathf.Abs(n.y) > 0.9f ? Vector3.right : Vector3.up).normalized;
+        var t2 = Vector3.Cross(n, t1);
+        for (int k = 0; k < count; k++)
+        {
+            float a = Random.value * Mathf.PI * 2f;
+            var side = t1 * Mathf.Cos(a) + t2 * Mathf.Sin(a);
+            e.position = p + n * 0.04f + side * Random.Range(0f, 0.15f);
+            e.velocity = side * Random.Range(1.2f, 3.2f) + n * Random.Range(1.5f, 4.2f) + back * Random.Range(0.4f, 1.6f);
+            e.startSize = Random.Range(0.05f, 0.13f);
+            e.startLifetime = Random.Range(0.6f, 1.0f);
+            e.rotation = Random.Range(0f, 360f);
+            e.angularVelocity = Random.Range(-720f, 720f);
+            float sh = Random.Range(0.75f, 1.15f);
+            e.startColor = new Color(0.34f * sh, 0.23f * sh, 0.1f * sh, 1f);
+            flakes.Emit(e, 1);
+        }
+    }
+
+    // pjena na mjestu udarca: meke bijele mrlje koje kratko stoje pa nestanu
+    void Foam(Vector3 p, Vector3 n)
+    {
+        if (Random.value > 0.55f) return;
+        var e = new ParticleSystem.EmitParams { applyShapeToPosition = false };
+        var off = Random.insideUnitCircle * 0.35f;
+        var t1 = Vector3.Cross(n, Mathf.Abs(n.y) > 0.9f ? Vector3.right : Vector3.up).normalized;
+        var t2 = Vector3.Cross(n, t1);
+        e.position = p + n * 0.05f + t1 * off.x + t2 * off.y;
+        e.velocity = (t1 * off.x + t2 * off.y) * 0.6f;
+        e.startSize = Random.Range(0.18f, 0.38f);
+        e.startLifetime = Random.Range(0.9f, 1.5f);
+        foam.Emit(e, 1);
+    }
+
     void Impact(Vector3 p, Vector3 n, Vector3 back, bool turbo, bool dirty)
     {
         var e = new ParticleSystem.EmitParams { applyShapeToPosition = false };

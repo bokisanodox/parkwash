@@ -10,11 +10,11 @@ public class HelperBot : MonoBehaviour
     ParkingGame game;
     Vector3 target;
     float dieAt, retargetAt, nextReport, bornAt;
-    long budget, doneBytes, reportedUnits;   // robot ocisti TOCNO robot_clean, pa ode
+    long budget, doneBytes, reportedUnits;   // robot ocisti TOCNO kupljeni iznos, pa ode
     bool leaving;
     readonly List<Transform> brushes = new List<Transform>();
 
-    public static HelperBot Create(ParkingGame game, string nick, float life)
+    public static HelperBot Create(ParkingGame game, string nick, float life, long units)
     {
         var go = new GameObject("Helper " + nick);
         var bot = go.AddComponent<HelperBot>();
@@ -30,7 +30,7 @@ public class HelperBot : MonoBehaviour
         Fx.Blob(go.transform, 1.25f, 1.25f, 0.6f);
         bot.bornAt = Time.time;
         bot.dieAt = Time.time + life;   // sigurnosno, ako nema sto cistiti
-        bot.budget = (long)game.Settings.robot_clean * DirtMap.Unit;
+        bot.budget = units * DirtMap.Unit;
         bot.nextReport = Time.time + 1.5f;
         var near = game.PlayerPos + new Vector3(Random.Range(-5f, 5f), 0, Random.Range(-5f, 5f));
         go.transform.position = game.Dirt.Clamp(near, 1f);
@@ -41,7 +41,12 @@ public class HelperBot : MonoBehaviour
     void Update()
     {
         float dt = Time.deltaTime;
-        if (Time.time > dieAt) { Report(); Destroy(gameObject); return; }
+        if (Time.time > dieAt)
+        {
+            // vrijeme isteklo: ostatak placenog ciscenja odmah, da iznos uvijek bude tocan
+            if (!leaving && budget > 0) { long got = game.CleanAnywhere(budget); budget -= got; doneBytes += got; }
+            Report(); Destroy(gameObject); return;
+        }
 
         // pojavi se brzo, na kraju se smanji i nestane
         float age = Time.time - bornAt, left = dieAt - Time.time;
@@ -52,7 +57,9 @@ public class HelperBot : MonoBehaviour
         pos.y = 0;
         if (Time.time > retargetAt || (pos - target).sqrMagnitude < 0.2f)
         {
+            // prvo oko tebe; ako tu nema blata, trazi po cijelom parkingu
             target = game.Dirt.DirtiestNear(game.PlayerPos, 16f);
+            if (game.Dirt.MudAt(target) <= 0) target = game.Dirt.DirtiestNear(Vector3.zero, ParkingWorld.Reach);
             retargetAt = Time.time + 3f;
         }
 

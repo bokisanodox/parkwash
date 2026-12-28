@@ -8,11 +8,12 @@ using UnityEngine;
 public class StallShine : MonoBehaviour
 {
     const float CleanBelow = 0.02f, ArmAbove = 0.10f;
+    const long MaxRest = 300;
     const float StallX = 3f, StallZ = 5f;
     const int PerFrame = 24;
 
     ParkingGame game;
-    readonly bool[] armed = new bool[ParkingWorld.Stalls];
+    bool[] armed = new bool[ParkingWorld.Stalls];   // ParkingWorld.Configure ide u Awake, prije ovoga
     int next;
     float combo, lastBling = -10f, nextAllowed;
     ParticleSystem stars;
@@ -45,7 +46,8 @@ public class StallShine : MonoBehaviour
             next = (next + 1) % ParkingWorld.Stalls;
             float f = game.Dirt.DirtyFraction(ParkingWorld.StallPos(i), StallX, StallZ);
             if (f >= ArmAbove) armed[i] = true;
-            else if (armed[i] && f < CleanBelow)
+            // samo sitni ostatak (najvise MaxRest jedinica): debelo blato gledalaca se nikad ne brise samo od sebe
+            else if (armed[i] && f < CleanBelow && game.Dirt.SumRect(ParkingWorld.StallPos(i), StallX, StallZ) <= MaxRest * DirtMap.Unit)
             {
                 armed[i] = false;
                 // ostatak blata na mjestu odmah nestane (racuna se kao da si ga ti oprao)

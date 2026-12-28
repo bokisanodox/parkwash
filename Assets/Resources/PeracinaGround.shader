@@ -7,6 +7,7 @@ Shader "Peracina/Ground"
         _Mask ("Dirt mask", 2D) = "black" {}
         _Noise ("Noise (r,g fbm, b fine, a random)", 2D) = "gray" {}
         _Lot ("Lot size (m)", Vector) = (80, 60, 0, 0)
+        _Blocks ("Blocks of two rows", Float) = 3
     }
     SubShader
     {
@@ -36,6 +37,7 @@ Shader "Peracina/Ground"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _Lot;
+                float _Blocks;
                 float4 _Mask_ST;
                 float4 _Noise_ST;
                 float _WetNow;
@@ -67,13 +69,13 @@ Shader "Peracina/Ground"
             float noise (float2 p) { return SAMPLE_TEXTURE2D(_Noise, sampler_Noise, p * 0.0625).b; }
             float hashT (float2 p) { return SAMPLE_TEXTURE2D(_Noise, sampler_Noise, p / 256.0).a; }
 
-            // koliko blata ima na mjestu (0..1), s nepravilnim ostrim rubom
-            float MudAmount (float2 uv, float2 p)
+            // koliko blata ima na mjestu (0..1): OSTAR rub (kao Power Wash), malo nepravilan
+            float MudT (float2 uv, float2 p)
             {
                 float m = SAMPLE_TEXTURE2D(_Mask, sampler_Mask, uv).r;
-                float t = m + (fbm(p * 7.0) - 0.5) * 0.4;
-                return smoothstep(0.28, 0.4, t);
+                return m + (fbm(p * 7.0) - 0.5) * 0.22 + (fbm2(p * 23.0) - 0.5) * 0.06;
             }
+            float MudAmount (float2 uv, float2 p) { return smoothstep(0.325, 0.345, MudT(uv, p)); }
 
             // visina povrsine u metrima: blato je debeo sloj s grudama, asfalt ima zrnca
             float Height (float2 uv, float2 p)
@@ -94,23 +96,29 @@ Shader "Peracina/Ground"
                 float3 alb = float3(g, g, g * 1.03);
                 float gloss = 0.12;
 
-                if (p.y > 57)   // plocnik ispred prodavnice
+                if (p.y > _Lot.y - 3)   // plocnik ispred prodavnice
                 {
                     float c = 0.7 + 0.06 * fbm(p * 3);
                     float joint = (frac(p.x / 2) < 0.015 || frac(p.y / 2) < 0.015) ? 0.8 : 1;
                     alb = float3(c, c, c * 0.97) * joint;
                 }
 
-                // bijele linije: 3 para redova, mjesta 3 x 5 m, od x 4 do 76. malo izlizane
-                float inRow = ((p.y > 6 && p.y < 16) || (p.y > 23 && p.y < 33) || (p.y > 40 && p.y < 50)) ? 1 : 0;
-                float inX = (p.x > 3.93 && p.x < 76.07) ? 1 : 0;
+                // bijele linije: blokovi od dva reda (svaki 17 m od y = 6), mjesta 3 x 5 m, od x 4 do sirina - 4. malo izlizane
+                float by = p.y - 6.0;
+                float blk = floor(by / 17.0);
+                float ly = by - blk * 17.0;
+                float okB = (blk >= 0 && blk < _Blocks) ? 1 : 0;
+                float inRow = (okB > 0 && ly > 0 && ly < 10) ? 1 : 0;
+                float inX = (p.x > 3.93 && p.x < _Lot.x - 3.93) ? 1 : 0;
                 float sep = (abs(frac((p.x - 4) / 3.0 + 0.5) - 0.5) * 3.0 < 0.07) ? 1 : 0;
-                float mid = (abs(p.y - 11) < 0.07 || abs(p.y - 28) < 0.07 || abs(p.y - 45) < 0.07) ? 1 : 0;
+                float mid = (okB > 0 && abs(ly - 5) < 0.07) ? 1 : 0;
                 float wear = smoothstep(0.25, 0.6, fbm(p * 6));
                 float white = inX * max(inRow * sep, mid) * (0.65 + 0.35 * wear);
                 alb = lerp(alb, float3(0.92, 0.92, 0.88), white);
 
-                float lane = min(min(abs(p.y - 3), abs(p.y - 19.5)), min(abs(p.y - 36.5), abs(p.y - 53.5)));
+                // zute trake: juzna na 3, pa izmedju blokova na 19.5 + 17k
+                float k2 = clamp(round((p.y - 19.5) / 17.0), 0, _Blocks - 1);
+                float lane = min(abs(p.y - 3), abs(p.y - (19.5 + 17.0 * k2)));
                 float yellow = (lane < 0.08 && frac(p.x / 2.0) < 0.5) ? 1 : 0;
                 alb = lerp(alb, float3(0.95, 0.75, 0.12), yellow * (0.7 + 0.3 * wear));
 
@@ -119,14 +127,25 @@ Shader "Peracina/Ground"
                 float4 st = SAMPLE_TEXTURE2D(_Mask, my_point_clamp_sampler, i.uv);
                 float stamp = round(st.g * 255) + round(st.b * 255) * 256;
                 float age = fmod(_WetNow - stamp + 65536.0, 65536.0) * 0.1;
-                float wet = saturate(1 - age / 3.5);
-                alb *= lerp(1.0, 0.78, wet);
-                gloss = lerp(gloss, 0.9, wet);
+                // tek oprano: tamnije, jako sjajno, pa se polako susi (8 s, prvo rubovi)
+                float dry = age / 8.0 + (fbm(p * 3.0) - 0.5) * 0.25;
+                float wet = saturate(1 - dry);
+                wet = wet * wet * (3 - 2 * wet);
+                alb *= lerp(1.0, 0.7, wet);
+                gloss = lerp(gloss, 0.95, wet);
+                // pjena odmah iza mlaza: bijeli mjehurici koji se brzo raspadnu
+                float foamT = saturate(1 - age / 1.3);
+                float bub = smoothstep(0.52, 0.66, fbm(p * 11.0 + age * 0.4)) * smoothstep(0.35, 0.7, noise(p * 60.0));
+                float foam = foamT * foamT * bub;
+                alb = lerp(alb, float3(0.93, 0.95, 0.97), foam * 0.85);
+                gloss = lerp(gloss, 0.55, foam);
 
                 // ---------- blato ----------
-                float a = MudAmount(i.uv, p);
+                float mt = MudT(i.uv, p);
+                float a = smoothstep(0.325, 0.345, mt);
                 float thick = SAMPLE_TEXTURE2D(_Mask, sampler_Mask, i.uv).a;   // vise slojeva = tamnije, mokrije blato
-                float rim = saturate(a * (1 - a) * 4);
+                // tamni mokri rub blata uz ociscenu granicu (jasna linija gdje je cisto)
+                float rim = a * (1 - smoothstep(0.345, 0.43, mt));
                 float3 mudLight = float3(0.62, 0.47, 0.27), mudDark = float3(0.36, 0.25, 0.13);
                 float3 mud = lerp(mudLight, mudDark, fbm(p * 2.2));
                 mud *= 0.8 + 0.4 * fbm(p * 11.0);
@@ -135,7 +154,7 @@ Shader "Peracina/Ground"
                 mud *= lerp(1.0, 0.75, moist);
                 mud = lerp(mud, mudDark * 0.55, saturate(thick * 1.4));
                 alb = lerp(alb, mud, a);
-                alb = lerp(alb, mudDark * 0.6, rim * 0.25);
+                alb = lerp(alb, mudDark * 0.5, rim * 0.6);
                 gloss = lerp(gloss, lerp(0.2, 0.55, moist) + thick * 0.25, a);
 
                 // ---------- normala iz visine ----------

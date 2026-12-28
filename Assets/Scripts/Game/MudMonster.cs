@@ -14,14 +14,18 @@ public class MudMonster : MonoBehaviour
     public class Manager
     {
         readonly ParkingGame game;
-        readonly Queue<string> waiting = new Queue<string>();
+        readonly List<KeyValuePair<string, long>> waiting = new List<KeyValuePair<string, long>>();
         MudMonster alive;
         public Manager(ParkingGame g) { game = g; }
         public bool Alive => alive != null;
+        public void KillNow() { if (alive != null && alive.dying < 0f) alive.Die(); }
 
-        public void Add(string who, int count)
+        // units = NAJVISE toliko blata ispljune (pa ode sam). ako ga operes prije, ispljune manje
+        public void Add(string who, long units)
         {
-            for (int i = 0; i < count && waiting.Count < 20; i++) waiting.Enqueue(who);
+            if (units <= 0) return;
+            if (waiting.Count >= 20) { var l = waiting[waiting.Count - 1]; waiting[waiting.Count - 1] = new KeyValuePair<string, long>(l.Key, l.Value + units); }
+            else waiting.Add(new KeyValuePair<string, long>(who, units));
             if (alive == null) Next();
         }
 
@@ -29,7 +33,9 @@ public class MudMonster : MonoBehaviour
         {
             alive = null;
             if (waiting.Count == 0) return;
-            alive = Spawn(game, waiting.Dequeue(), this);
+            var w = waiting[0]; waiting.RemoveAt(0);
+            alive = Spawn(game, w.Key, this);
+            alive.cap = w.Value;
         }
     }
 
@@ -46,6 +52,7 @@ public class MudMonster : MonoBehaviour
     // brojanje blata (jedinice): owed = rate * vrijeme zivota. committed = sve sto je vec dodijeljeno
     // (trag na tlu + grude u letu i pale + spitPending). na kraju je ukupno stavljeno TOCNO floor(owed)
     double owed;
+    long cap = 100000;    // najvise toliko blata (kupljeni iznos)
     long committed;
     long spitPending;     // dodijeljeno sljedecoj grudi, jos nije bacena
     readonly List<Blob> blobs = new List<Blob>();
@@ -189,7 +196,7 @@ public class MudMonster : MonoBehaviour
         return used;
     }
 
-    void Die()
+    void Die(bool empty = false)
     {
         dying = Time.time;
         SettleOwed();
@@ -197,8 +204,8 @@ public class MudMonster : MonoBehaviour
         if (mud != null) for (int i = 0; i < 5; i++) Fx.Burst(mud, transform.position + Vector3.up * 1.5f, 60, 9f, 10f);
         AudioSource.PlayClipAtPoint(Fx.Splat(), game.PlayerEye.position, 1f);
         AudioSource.PlayClipAtPoint(Fx.Chime(), game.PlayerEye.position, 0.9f);
-        game.Show("MUD MONSTER DEFEATED!", 3f);
-        Tikkit.Say("The mud monster is gone!");
+        game.Show(empty ? "MUD MONSTER IS EMPTY" : "MUD MONSTER DEFEATED!", 3f);
+        Tikkit.Say(empty ? "The mud monster spat all its mud and sank." : "The mud monster is gone!");
     }
 
     // kraj: sve sto je ostalo duzno (i neobacena gruda) padne pod njega
@@ -245,7 +252,8 @@ public class MudMonster : MonoBehaviour
         if (rise < 1f) return;
 
         // dug raste TOCNO rate po sekundi
-        owed += Rate * dt;
+        owed = System.Math.Min(owed + Rate * dt, (double)cap);
+        if (owed >= cap && dying < 0f) { Die(true); return; }   // ispljunuo sve kupljeno: potone sam
 
         // hoda: nove tocke blizu tebe, ali ne preblizu
         if (Time.time > nextTarget || (transform.position - target).sqrMagnitude < 1f)

@@ -7,18 +7,34 @@ using UnityEngine;
 public class Walls : MonoBehaviour
 {
     public const float Height = 3f, Thick = 0.4f;
-    public const float NorthEnd = 34f;              // bocni zidovi idu do fasade prodavnice
-    public const float SouthZ = -30.4f;             // iza rubnjaka
-    const float WestX = -40f, EastX = 40f, StoreX = 35f;   // prodavnica je siroka 70 m (x -35..35)
+    public static float NorthEnd => ParkingWorld.StoreFront + 4f;   // bocni zidovi idu do fasade prodavnice
+    public static float SouthZ => -ParkingWorld.Lot.y / 2f - 0.4f;  // iza rubnjaka
+    static float WestX => -ParkingWorld.Lot.x / 2f;
+    static float EastX => ParkingWorld.Lot.x / 2f;
+    const float StoreX = 35f;                        // prodavnica je siroka 70 m (x -35..35)
     public const int Layer = 7;                     // mlaz trazi samo ovaj sloj
     const float GateWidth = 7f;
-    static readonly float[] Lanes = { -27f, -10.5f, 6.5f, 23.5f };
+    static List<float> Lanes => ParkingWorld.Lanes();
 
-    // zid ide redom: kratki komad od ugla prodavnice, zapad, jug, istok, kratki komad do ugla prodavnice
-    static readonly Vector3[] Seg = {
-        new Vector3(-StoreX, 0, NorthEnd), new Vector3(WestX, 0, NorthEnd),
-        new Vector3(WestX, 0, SouthZ), new Vector3(EastX, 0, SouthZ),
-        new Vector3(EastX, 0, NorthEnd), new Vector3(StoreX, 0, NorthEnd) };
+    // zid ide redom: kratki komad od ugla prodavnice, zapad, jug, istok, kratki komad do ugla prodavnice.
+    // kad je parking uzi od prodavnice (mali parking), bocni zidovi idu ravno u fasadu, bez kratkih komada
+    static Vector3[] seg;
+    static Vector2 segFor;
+    static Vector3[] Seg
+    {
+        get
+        {
+            if (seg != null && segFor == ParkingWorld.Lot) return seg;
+            segFor = ParkingWorld.Lot;
+            var l = new List<Vector3>();
+            bool wide = EastX > StoreX + 0.5f;
+            if (wide) l.Add(new Vector3(-StoreX, 0, NorthEnd));
+            l.Add(new Vector3(WestX, 0, NorthEnd)); l.Add(new Vector3(WestX, 0, SouthZ));
+            l.Add(new Vector3(EastX, 0, SouthZ)); l.Add(new Vector3(EastX, 0, NorthEnd));
+            if (wide) l.Add(new Vector3(StoreX, 0, NorthEnd));
+            return seg = l.ToArray();
+        }
+    }
     static float SegLen(int i) => Vector3.Distance(Seg[i], Seg[i + 1]);
     static float SegStart(int i) { float u = 0; for (int k = 0; k < i; k++) u += SegLen(k); return u; }
     static int SegCount => Seg.Length - 1;

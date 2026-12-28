@@ -2,13 +2,26 @@ using UnityEngine;
 
 // pauza meni (Esc): RESUME, SETTINGS, RESTART, QUIT.
 // igra NE stoji: giftovi se odigravaju i dalje, samo ti ne mozes hodati ni prati dok je meni otvoren.
-// postavke (glazba, zvukovi, mis, FPS) se pamte na ovom racunalu
+// postavke igre (velicina parkinga, pocetno blato, brojac, ekran, zvuk) se pamte na ovom racunalu
 public class PauseMenu : MonoBehaviour
 {
     public static bool IsOpen { get; private set; }
     public static float MusicPref = 1f, SoundPref = 1f, MouseSens = 1f;
 
     enum Page { Main, Settings, Restart, Quit }
+    static readonly string[] Tabs = { "GAME", "COUNTER", "SCREEN", "VIDEO", "SOUND" };
+    int tab;
+    // tipkanje (naslov brojaca, pocetni led)
+    string editing;
+    string editText = "";
+
+    static readonly string[] ColorIds = { "cream", "white", "yellow", "green", "cyan", "pink", "orange", "red" };
+    static readonly string[] ColorNames = { "CREAM", "WHITE", "YELLOW", "GREEN", "CYAN", "PINK", "ORANGE", "RED" };
+    static readonly string[] PlaceIds = { "top", "left", "right", "bottom" };
+    static readonly string[] PlaceNames = { "TOP", "TOP LEFT", "TOP RIGHT", "BOTTOM" };
+    static readonly string[] LegendIds = { "always", "cycle", "off" };
+    static readonly string[] LegendNames = { "ALWAYS", "20 S OF EVERY MIN", "OFF" };
+    int pendingSize = -1;     // velicina parkinga: primijeni se kad zatvoris meni (scena se ucita ponovo)
     ParkingGame game;
     Page page;
     float openedAt;
@@ -35,13 +48,14 @@ public class PauseMenu : MonoBehaviour
         SoundPref = PlayerPrefs.GetFloat("pw_sound", 1f);
         MouseSens = PlayerPrefs.GetFloat("pw_mouse", 1f);
         if (PlayerPrefs.HasKey("pw_fps")) game.FpsShown = PlayerPrefs.GetInt("pw_fps") == 1;
-        AudioListener.volume = SoundPref;
+        game.ApplyVolume();
     }
 
     void Awake() => useGUILayout = false;
 
     void Update()
     {
+        if (editing != null) return;     // tipkanje: tipke cita OnGUI (radi sa starim i novim input sistemom)
         if (Controls.Escape)
         {
             if (!IsOpen) Open();
@@ -54,16 +68,66 @@ public class PauseMenu : MonoBehaviour
     {
         IsOpen = true;
         page = Page.Main;
+        pendingSize = ParkingWorld.Size;
         openedAt = Time.unscaledTime;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
     }
 
+    void OnApplicationQuit() { if (game != null) Save(); }      // X na prozoru ili QUIT: glasnoca i mis ostanu zapamceni
+
+    void OnDestroy() { IsOpen = false; }
+
+    void BeginEdit(string key, string text)
+    {
+        EndEdit();
+        editing = key;
+        editText = text ?? "";
+    }
+
+    void Typed(char ch)
+    {
+        if (editing == null || char.IsControl(ch)) return;
+        if (editing == "start_dirt") { if (char.IsDigit(ch) && editText.Length < 8) editText += ch; }
+        else if (editText.Length < 24) editText += ch;
+    }
+
+    // ESC: odustani, ostaje kako je bilo
+    void CancelEdit()
+    {
+        editing = null;
+    }
+
+    void EndEdit()
+    {
+        if (editing == null) return;
+        string k = editing;
+        editing = null;
+        if (k == "start_dirt")
+        {
+            if (float.TryParse(editText, out float v)) Put(LocalSettings.StartKey, Mathf.Clamp(v, 1000f, LocalSettings.MaxStart));
+        }
+        else { LocalSettings.Set(k, editText.Trim()); game.LoadSettings(); }
+    }
+
+    void Put(string k, float v) { LocalSettings.Set(k, v); game.LoadSettings(); }
+    void Put(string k, bool v) { LocalSettings.Set(k, v); game.LoadSettings(); }
+    void Put(string k, string v) { LocalSettings.Set(k, v); game.LoadSettings(); }
+
     void Close()
     {
+        EndEdit();
         IsOpen = false;
         dragSlider = -1;
         Save();
+        // nova velicina parkinga: spremi i ucitaj scenu ponovo (novi dan, WINS ostaje)
+        if (pendingSize >= 0 && pendingSize != ParkingWorld.Size)
+        {
+            PlayerPrefs.SetInt("pw_size", pendingSize);
+            PlayerPrefs.Save();
+            UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
+            return;
+        }
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
     }
@@ -88,6 +152,14 @@ public class PauseMenu : MonoBehaviour
         GUI.depth = -30;
         GUI.matrix = Matrix4x4.identity;   // mis u koordinatama ekrana
         var e = Event.current;
+        if (editing != null && e.type == EventType.KeyDown)
+        {
+            if (e.keyCode == KeyCode.Backspace) { if (editText.Length > 0) editText = editText.Substring(0, editText.Length - 1); }
+            else if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) EndEdit();
+            else if (e.keyCode == KeyCode.Escape) CancelEdit();
+            else if (e.character != '\0') Typed(e.character);
+            e.Use();
+        }
         s = Mathf.Min(Screen.width / W, Screen.height / H);
         ox = (Screen.width - W * s) / 2f;
         oy = (Screen.height - H * s) / 2f;
@@ -106,7 +178,7 @@ public class PauseMenu : MonoBehaviour
 
         bool paint = e.type == EventType.Repaint;
         GUI.matrix = Matrix4x4.identity;
-        if (paint) Hud.Box(new Rect(0, 0, Screen.width, Screen.height), new Color(0.02f, 0.03f, 0.05f, 0.6f));
+        if (paint) Hud.Box(new Rect(0, 0, Screen.width, Screen.height), new Color(0.02f, 0.03f, 0.05f, page == Page.Settings && tab >= 1 && tab <= 3 ? 0.15f : 0.6f));   // brojac i tabele se vide dok ih namjestas
 
         float t = Time.unscaledTime - openedAt;
         float pop = t < 0.18f ? Mathf.Lerp(0.88f, 1f, 1f - (1f - t / 0.18f) * (1f - t / 0.18f)) : 1f;
@@ -140,29 +212,63 @@ public class PauseMenu : MonoBehaviour
         }
         else if (page == Page.Settings)
         {
-            Slider(0, "MUSIC", y, ref MusicPref, 0f, 1f, Mathf.RoundToInt(MusicPref * 100) + "%"); y += 120;
-            float sp = SoundPref;
-            Slider(1, "SOUNDS", y, ref SoundPref, 0f, 1f, Mathf.RoundToInt(SoundPref * 100) + "%"); y += 120;
-            if (sp != SoundPref) AudioListener.volume = SoundPref;
-            Slider(2, "MOUSE", y, ref MouseSens, 0.2f, 3f, MouseSens.ToString("0.0") + "x"); y += 120;
-            // FPS: prekidac
-            if (paint) { label.fontSize = 34; Hud.Outlined(new Rect(150, y, 300, 70), "SHOW FPS", label, Color.white, 1f, 3f); }
-            var tg = new Rect(550, y + 8, 120, 56);
-            bool on = game.FpsShown;
-            if (paint)
+            if (down && editing != null) EndEdit();     // klik bilo gdje zavrsi tipkanje
+            var c = game.Settings;
+            for (int i = 0; i < Tabs.Length; i++)
+                if (Tab(ref newHover, i, new Rect(94 + i * 127, panel.y + 86, 122, 60))) { tab = i; dragSlider = -1; }
+            y = panel.y + 176;
+            const float Row = 112f;
+            if (tab == 0)
             {
-                Round(tg, on ? Green : Grey, 28f);
-                Round(new Rect(on ? tg.xMax - 52 : tg.x + 4, tg.y + 4, 48, 48), Color.white, 24f);
+                int ps = Pick(ref newHover, "size", "PARKING", y, ParkingWorld.SizeNames[pendingSize < 0 ? ParkingWorld.Size : pendingSize], false);
+                if (ps != 0) pendingSize = ((pendingSize < 0 ? ParkingWorld.Size : pendingSize) + ps + ParkingWorld.SizeNames.Length) % ParkingWorld.SizeNames.Length;
+                if (paint && pendingSize >= 0 && pendingSize != ParkingWorld.Size)
+                { small.fontSize = 22; Hud.Outlined(new Rect(150, y + 88, 520, 28), "new day on the new parking when you close the menu", small, Lime, 1f, 0f); }
+                y += Row;
+                int d = Pick(ref newHover, "start_dirt", "START DIRT", y, editing == "start_dirt" ? editText : c.start_dirt.ToString("N0", System.Globalization.CultureInfo.InvariantCulture), true);
+                if (d == 2) BeginEdit("start_dirt", "");
+                else if (d != 0) Put(LocalSettings.StartKey, Mathf.Clamp(c.start_dirt + d * 100000f, 10000f, LocalSettings.MaxStart));
+                if (paint) { small.fontSize = 22; Hud.Outlined(new Rect(150, y + 88, 520, 28), "parking + wall + cars, starts with the next new day", small, new Color(0.8f, 0.82f, 0.9f), 1f, 0f); }
+                y += Row;
+                Num(1, "hold_seconds", "HOLD TO WIN", y, c.hold_seconds, 5f, 120f, 5f, " s"); y += Row;
+                Num(2, "win_goal", "WINS GOAL", y, c.win_goal, 0f, 20f, 1f, ""); y += Row;
+                Slider(4, "SENSITIVITY", y, ref MouseSens, 0.2f, 3f, MouseSens.ToString("0.0") + "x"); y += Row;
             }
-            if (tg.Contains(mouse)) { newHover = "fps"; if (down) pressed = "fps"; }
-            if (click && pressed == "fps" && tg.Contains(mouse)) game.FpsShown = !on;
-            y += 110;
-            if (Button(ref newHover, "back", new Rect(210, y, 400, 96), "BACK", Blue)) { Save(); page = Page.Main; }
+            else if (tab == 1)
+            {
+                int d = Pick(ref newHover, "counter_title", "TITLE", y, editing == "counter_title" ? editText : c.counter_title, true, false);
+                if (d == 2) BeginEdit("counter_title", c.counter_title);
+                y += Row;
+                Choice(ref newHover, "counter_color", "COLOR", y, c.counter_color, ColorIds, ColorNames); y += Row;
+                Choice(ref newHover, "counter_place", "POSITION", y, c.counter_place, PlaceIds, PlaceNames); y += Row;
+                Num(1, "counter_size", "SIZE", y, c.counter_size, 20f, 150f, 5f, "%"); y += Row;
+                Toggle(ref newHover, "show_wins", "SHOW WINS", y, c.show_wins); y += Row;
+            }
+            else if (tab == 2)
+            {
+                Toggle(ref newHover, "show_leaderboard", "LEADERBOARD", y, c.show_leaderboard); y += Row;
+                Num(1, "leaderboard_size", "LEADERBOARD SIZE", y, c.leaderboard_size, 20f, 150f, 5f, "%"); y += Row;
+                Choice(ref newHover, "legend_mode", "GIFT LIST", y, c.legend_mode, LegendIds, LegendNames); y += Row;
+                Toggle(ref newHover, "show_avatars", "PROFILE PICTURES", y, c.show_avatars); y += Row;
+            }
+            else if (tab == 3)
+            {
+                Toggle(ref newHover, "cutscenes", "MOVIE CAMERA", y, c.cutscenes); y += Row;
+                Toggle(ref newHover, "fps", "SHOW FPS", y, game.FpsShown); y += Row;
+            }
+            else
+            {
+                Slider(1, "MUSIC", y, ref MusicPref, 0f, 1f, Mathf.RoundToInt(MusicPref * 100) + "%"); y += Row;
+                float sp = SoundPref;
+                Slider(2, "SOUNDS", y, ref SoundPref, 0f, 1f, Mathf.RoundToInt(SoundPref * 100) + "%"); y += Row;
+                if (sp != SoundPref) game.ApplyVolume();
+            }
+            if (Button(ref newHover, "back", new Rect(210, panel.yMax - 118, 400, 88), "BACK", Blue)) { EndEdit(); Save(); page = Page.Main; }
         }
         else if (page == Page.Restart)
         {
             if (Button(ref newHover, "newday", new Rect(130, y, 560, 104), "NEW DAY", Purple)) { game.Restart(false); Close(); }
-            if (paint) { small.fontSize = 26; Hud.Outlined(new Rect(130, y + 104, 560, 40), "parking dirty again, wins stay", small, new Color(0.8f, 0.82f, 0.9f), 1f, 0f); }
+            if (paint) { small.fontSize = 26; Hud.Outlined(new Rect(130, y + 104, 560, 40), "lot dirty again, wins stay", small, new Color(0.8f, 0.82f, 0.9f), 1f, 0f); }
             y += 170;
             if (Button(ref newHover, "fullreset", new Rect(130, y, 560, 104), "FULL RESET", Red)) { game.Restart(true); Close(); }
             if (paint) Hud.Outlined(new Rect(130, y + 104, 560, 40), "new day and wins back to 0", small, new Color(0.8f, 0.82f, 0.9f), 1f, 0f);
@@ -179,7 +285,7 @@ public class PauseMenu : MonoBehaviour
         }
 
         // tikkit logo dolje u ploci
-        if (paint && logo != null)
+        if (paint && logo != null && page != Page.Settings)
         {
             var old = GUI.color;
             GUI.color = new Color(1, 1, 1, 0.7f);
@@ -216,6 +322,93 @@ public class PauseMenu : MonoBehaviour
         return Event.current.type == EventType.MouseUp && Event.current.button == 0 && over && pressed == id;
     }
 
+    bool Hit(ref string newHover, string id, Rect r)
+    {
+        bool over = r.Contains(mouse);
+        if (over) { newHover = id; if (down) pressed = id; }
+        return click && over && pressed == id;
+    }
+
+    bool Tab(ref string newHover, int i, Rect r)
+    {
+        bool hit = Hit(ref newHover, "tab" + i, r);
+        if (Event.current.type == EventType.Repaint)
+        {
+            Round(r, tab == i ? Orange : hover == "tab" + i ? Grey : new Color(1, 1, 1, 0.1f), 30f);
+            btn.fontSize = 21;
+            Hud.Outlined(r, Tabs[i], btn, Color.white, 1f, 2.5f);
+        }
+        return hit;
+    }
+
+    void Name(string name, float y)
+    {
+        label.fontSize = 34;
+        Hud.Outlined(new Rect(150, y, 400, 56), name, label, Color.white, 1f, 3f);
+    }
+
+    // broj na klizacu, zaokruzen na korak
+    void Num(int id, string key, string name, float y, float v, float min, float max, float step, string unit)
+    {
+        float n = v;
+        Slider(id, name, y, ref n, min, max, (step < 1f ? v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : key == "win_goal" && v < 1f ? "OFF" : Mathf.RoundToInt(v).ToString()) + unit);
+        if (n == v) return;
+        n = Mathf.Clamp(Mathf.Round(n / step) * step, min, max);
+        if (!Mathf.Approximately(n, v)) Put(key, n);
+    }
+
+    void Toggle(ref string newHover, string key, string name, float y, bool on)
+    {
+        var tg = new Rect(550, y + 22, 120, 56);
+        if (Event.current.type == EventType.Repaint)
+        {
+            Name(name, y + 22);
+            Round(tg, on ? Green : Grey, 28f);
+            Round(new Rect(on ? tg.xMax - 52 : tg.x + 4, tg.y + 4, 48, 48), Color.white, 24f);
+        }
+        if (!Hit(ref newHover, key, tg)) return;
+        if (key == "fps") game.FpsShown = !on; else Put(key, !on);
+    }
+
+    void Choice(ref string newHover, string key, string name, float y, string now, string[] ids, string[] names)
+    {
+        int i = Mathf.Max(0, System.Array.IndexOf(ids, now));
+        int d = Pick(ref newHover, key, name, y, names[i], false);
+        if (d == 0) return;
+        int k = (i + d + ids.Length) % ids.Length;
+        Put(key, ids[k]);
+    }
+
+    // ime iznad, ispod [<] vrijednost [>]. vraca -1 / +1, ili 2 = klik na vrijednost (tipkanje)
+    int Pick(ref string newHover, string key, string name, float y, string shown, bool typed, bool arrows = true)
+    {
+        var l = new Rect(150, y + 44, 56, 46);
+        var r = new Rect(614, y + 44, 56, 46);
+        var m = arrows ? new Rect(214, y + 44, 392, 46) : new Rect(150, y + 44, 520, 46);
+        int res = 0;
+        if (arrows && Hit(ref newHover, key + "<", l)) res = -1;
+        if (arrows && Hit(ref newHover, key + ">", r)) res = 1;
+        if (typed && Hit(ref newHover, key + "=", m)) res = 2;
+        if (Event.current.type == EventType.Repaint)
+        {
+            Name(name, y - 10);
+            bool ed = editing == key;
+            Round(m, ed ? new Color(1, 1, 1, 0.28f) : new Color(1, 1, 1, typed && hover == key + "=" ? 0.2f : 0.1f), 23f);
+            btn.fontSize = 32;
+            if (ed && Time.unscaledTime % 1f < 0.5f) shown += "|";
+            if (!ed && string.IsNullOrEmpty(shown)) shown = "NO TITLE";
+            Hud.Outlined(m, shown, btn, Lime, 1f, 3f);
+            if (arrows)
+            {
+                Round(l, hover == key + "<" ? Blue : Grey, 23f);
+                Round(r, hover == key + ">" ? Blue : Grey, 23f);
+                Hud.Outlined(l, "<", btn, Color.white, 1f, 2f);
+                Hud.Outlined(r, ">", btn, Color.white, 1f, 2f);
+            }
+        }
+        return res;
+    }
+
     void Slider(int id, string name, float y, ref float v, float min, float max, string shown)
     {
         var track = new Rect(150, y + 70, 520, 22);
@@ -225,7 +418,7 @@ public class PauseMenu : MonoBehaviour
             v = Mathf.Lerp(min, max, Mathf.Clamp01((mouse.x - track.x) / track.width));
         if (Event.current.type != EventType.Repaint) return;
         label.fontSize = 34;
-        Hud.Outlined(new Rect(150, y, 300, 56), name, label, Color.white, 1f, 3f);
+        Hud.Outlined(new Rect(150, y, 400, 56), name, label, Color.white, 1f, 3f);
         var ra = label.alignment; label.alignment = TextAnchor.MiddleRight;
         Hud.Outlined(new Rect(470, y, 200, 56), shown, label, Lime, 1f, 3f);
         label.alignment = ra;

@@ -51,7 +51,7 @@ public class SaveEvent : MonoBehaviour
 
     public void Queue(string who)
     {
-        if (queue.Count < 20) queue.Enqueue(who ?? "");
+        queue.Enqueue(who ?? "");
     }
 
     public void Save(string who)
@@ -67,7 +67,7 @@ public class SaveEvent : MonoBehaviour
         switch (phase)
         {
             case Phase.Idle:
-                if (queue.Count > 0 && (game.Cut == null || !game.Cut.Playing)) Begin(queue.Dequeue());
+                if (queue.Count > 0 && (game.Cut == null || !game.Cut.Playing) && !game.WinBusy) Begin(queue.Dequeue());
                 rumble.volume = Mathf.MoveTowards(rumble.volume, 0f, dt);
                 break;
 

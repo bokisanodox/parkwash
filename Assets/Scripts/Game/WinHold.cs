@@ -70,6 +70,7 @@ public class WinHold : MonoBehaviour
                 game.DayFill();
                 game.Counter.Board.RoundStart = Time.time;
                 game.Show("NEW DAY, NEW MUD", 3f);
+                game.ReleaseHeld();     // giftovi poslani za vrijeme proslave
             }
             return;
         }
@@ -87,7 +88,8 @@ public class WinHold : MonoBehaviour
             brokeAt = Time.time;
             AudioSource.PlayClipAtPoint(Fx.Break(), game.PlayerEye.position, 0.8f);
         }
-        if (holding && Time.time - holdFrom >= Mathf.Max(1f, game.Settings.hold_seconds)) Win();
+        // meteor u zraku: pobjeda ceka da se zavrsi (SAVE ili udar)
+        if (holding && Time.time - holdFrom >= Mathf.Max(1f, game.Settings.hold_seconds) && !game.MeteorBusy) Win();
     }
 
     public bool Busy => celebrating;

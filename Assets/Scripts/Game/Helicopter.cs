@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // helikopter (najveci gift): doleti iznad parkinga blizu igraca, lebdi i istresa vrece i smece,
-// pa ode. doda TOCNO heli_dirt (smece iz njega + blato po velikom dijelu parkinga)
+// pa ode. doda TOCNO kupljeni iznos (smece iz njega + blato po velikom dijelu parkinga)
 public class Helicopter : MonoBehaviour, ICutsceneTarget
 {
     // cutscena: gotovo kad krene odlaziti; kamera nisko sa strane, gleda gore prema helikopteru
@@ -31,7 +31,7 @@ public class Helicopter : MonoBehaviour, ICutsceneTarget
     Transform model, mainRotor, tailRotor, blob;
     AudioSource rotorSound;
 
-    public static Helicopter Create(ParkingGame game, string who)
+    public static Helicopter Create(ParkingGame game, string who, long units)
     {
         // lebdi 10-14 m ispred igraca, iznad parkinga
         var f = game.PlayerForward;
@@ -63,7 +63,7 @@ public class Helicopter : MonoBehaviour, ICutsceneTarget
         heli.blob = Fx.Blob(null, 9f, 9f, 0.45f);
 
         // tocno: smece (TrashValue po komadu) + ostatak blato
-        long total = (long)game.Settings.heli_dirt;
+        long total = units;
         heli.piecesLeft = (int)Mathf.Min(60, total / (long)ParkingGame.TrashValue);
         heli.wallUnits = game.WallPart(total, total - heli.piecesLeft * (long)ParkingGame.TrashValue);
         heli.dirtBytes = (total - heli.wallUnits) * DirtMap.Unit;    // smece se oduzme kad stvarno ispadne
