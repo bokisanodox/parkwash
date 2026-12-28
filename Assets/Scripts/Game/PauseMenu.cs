@@ -19,8 +19,6 @@ public class PauseMenu : MonoBehaviour
     static readonly string[] ColorNames = { "CREAM", "WHITE", "YELLOW", "GREEN", "CYAN", "PINK", "ORANGE", "RED" };
     static readonly string[] PlaceIds = { "top", "left", "right", "bottom" };
     static readonly string[] PlaceNames = { "TOP", "TOP LEFT", "TOP RIGHT", "BOTTOM" };
-    static readonly string[] LegendIds = { "always", "cycle", "off" };
-    static readonly string[] LegendNames = { "ALWAYS", "20 S OF EVERY MIN", "OFF" };
     int pendingSize = -1;     // velicina parkinga: primijeni se kad zatvoris meni (scena se ucita ponovo)
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() => IsOpen = false;
@@ -256,7 +254,6 @@ public class PauseMenu : MonoBehaviour
             {
                 Toggle(ref newHover, "show_leaderboard", "LEADERBOARD", y, c.show_leaderboard); y += Row;
                 Num(1, "leaderboard_size", "LEADERBOARD SIZE", y, c.leaderboard_size, 20f, 150f, 5f, "%"); y += Row;
-                Choice(ref newHover, "legend_mode", "GIFT LIST", y, c.legend_mode, LegendIds, LegendNames); y += Row;
                 Toggle(ref newHover, "show_avatars", "PROFILE PICTURES", y, c.show_avatars); y += Row;
             }
             else if (tab == 3)

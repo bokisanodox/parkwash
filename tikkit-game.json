@@ -1,7 +1,7 @@
 {
   "id": "parkwash",
   "name": "Parking Wash",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "desc": "pressure wash a giant parking lot while chat drops trash, mud monsters and meteors on you",
   "exe": "parkwash.exe",
   "cover": "cover.png",

@@ -21,9 +21,6 @@ public class ParkingGame : MonoBehaviour
         public float likes_goal = 5000;       // koliko lajkova napuni traku
         public float likes_dirt = 10000;      // TOCNO koliko blata doda/ocisti puna traka
         public string likes_mode = "add";     // add = doda blato, clean = ocisti
-        public string legend_mode = "always"; // legenda giftova: always / cycle / off
-        public float legend_size = 100;       // legenda: velicina %
-        public float legend_y = -1;           // legenda: odakle pocinje, % visine ekrana (-1 = sama nadje mjesto)
         public float music_volume = 30;       // pozadinska glazba 0..100 (0 = ugaseno)
         public float monster_rate = 20000;    // blatno cudoviste: TOCNO toliko blata u sekundi dok je zivo
         public float monster_health = 15000;  // koliko pranja treba da ga ubijes (iste jedinice kao blato)
@@ -439,7 +436,6 @@ public class ParkingGame : MonoBehaviour
         rain.Init(this);
         gameObject.AddComponent<BackgroundMusic>().Init(this);
         gameObject.AddComponent<PauseMenu>().Init(this);
-        gameObject.AddComponent<GiftLegend>().Init(this);
         monsters = new MudMonster.Manager(this);
         LikesNow = carryLikesNow; carryLikesNow = 0;
         pendingLikes += carryLikes; carryLikes = 0;

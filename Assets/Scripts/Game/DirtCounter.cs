@@ -517,7 +517,7 @@ public class DirtCounter : MonoBehaviour
         if (bn != "" && !film)
         {
             if (center) { banner.fontSize = 48; Hud.Fit(bn, banner, vw - 60f); Hud.Outlined(new Rect(0, Hud.Strip(vh, 62f), vw, 58), bn, banner, Cream, 1f, 5f); }
-            else { banner.fontSize = 96; Hud.Fit(bn, banner, vw - (vh > vw ? 320f : 340f)); Hud.Outlined(new Rect(0, vh * 0.5f - 60, vw, 120), bn, banner, Cream, 1f, 8f); }
+            else { banner.fontSize = 96; Hud.Fit(bn, banner, vw - 80f); Hud.Outlined(new Rect(0, vh * 0.5f - 60, vw, 120), bn, banner, Cream, 1f, 8f); }
         }
 
         GUI.matrix = Matrix4x4.identity;

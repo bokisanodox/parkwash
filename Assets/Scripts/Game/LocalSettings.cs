@@ -32,7 +32,6 @@ public static class LocalSettings
         c.show_wins = Flag("show_wins", c.show_wins);
         c.show_leaderboard = Flag("show_leaderboard", c.show_leaderboard);
         c.leaderboard_size = Num("leaderboard_size", c.leaderboard_size);
-        c.legend_mode = PlayerPrefs.GetString(P + "legend_mode", c.legend_mode);
         c.show_avatars = Flag("show_avatars", c.show_avatars);
         c.cutscenes = Flag("cutscenes", c.cutscenes);
     }

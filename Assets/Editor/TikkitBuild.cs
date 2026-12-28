@@ -58,11 +58,11 @@ public static class TikkitBuild
     }
 
     // stari modeli (i preuzeti helikopter bez poznate licence) se vise ne koriste: igra ima nove iz ParkModels.bytes.
-    // sve iz foldera Resources ide u igru, pa ih premjesti u Assets/_OldModels (nista se ne brise)
+    // Icons su bile slicice za legendu giftova, koje vise nema. sve iz foldera Resources ide u igru, pa ih premjesti u Assets/_OldModels (nista se ne brise)
     static void KeepOldModelsOut()
     {
         if (!File.Exists("Assets/Resources/ParkModels.bytes")) return;
-        foreach (var name in new[] { "Models", "Cars" })
+        foreach (var name in new[] { "Models", "Cars", "Icons" })
         {
             string from = "Assets/Resources/" + name, to = "Assets/_OldModels/" + name;
             if (!AssetDatabase.IsValidFolder(from) || AssetDatabase.IsValidFolder(to)) continue;
