@@ -61,7 +61,8 @@ public class Jail : MonoBehaviour
         who = who ?? "";
         if (!Active)
         {
-            // UNJAIL kad nema zatvora nije bacen: postane KLJUC za sljedeci zatvor
+            // ako je ukljuceno "Keep early SAVE and UNJAIL": UNJAIL kad nema zatvora postane KLJUC za sljedeci
+            if (!game.Settings.keep_early) return;
             keys.Enqueue(who);
             AudioSource.PlayClipAtPoint(Fx.Ding(), game.PlayerEye.position, 0.9f);
             game.Show("KEY READY! THANKS " + who.ToUpperInvariant(), 3f);

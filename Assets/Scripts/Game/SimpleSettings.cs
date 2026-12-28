@@ -12,7 +12,7 @@ public static class SimpleSettings
     // postavke koje se vide u Tikkitu; sve ostalo ide na zadano (stare spremljene vrijednosti se ne vuku),
     // osim ako je napisano u ADVANCED ili promijenjeno u meniju igre
     public static readonly HashSet<string> Visible = new HashSet<string> {
-        "save_seconds", "jail_seconds", "turbo_seconds", "rain_seconds",
+        "save_seconds", "jail_seconds", "keep_early", "turbo_seconds", "rain_seconds",
         "likes_goal", "likes_dirt", "likes_mode",
         "advanced" };
 

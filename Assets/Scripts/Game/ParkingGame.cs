@@ -47,6 +47,7 @@ public class ParkingGame : MonoBehaviour
         public float leaderboard_size = 100;  // ljestvica: velicina u %
         public float leaderboard_x = 1;       // ljestvica: vodoravno %
         public float leaderboard_y = -1;      // ljestvica: okomito % (-1 = sama nadje mjesto)
+        public bool keep_early = false;       // SAVE bez meteora = stit, UNJAIL bez zatvora = kljuc za sljedeci put (inace ne rade nista)
         public float jail_max = 120;          // najvise sekundi zatvora odjednom
         // meni igre (ESC > SETTINGS) i jednostavne postavke (SimpleSettings ih pretvori u ove gore)
         public float start_dirt = -1;         // novi dan: TOCNO toliko ukupno (parking + zid + auti). -1 = zadano za velicinu

@@ -63,7 +63,7 @@ public class SaveEvent : MonoBehaviour
         queue.Enqueue(who ?? "");
     }
 
-    // SAVE kad nema meteora nije bacen: postane STIT koji zaustavi sljedeci meteor (i pise ko ga je poslao)
+    // ako je ukljuceno "Keep early SAVE and UNJAIL": SAVE kad nema meteora postane STIT koji zaustavi sljedeci meteor (i pise ko ga je poslao)
     readonly Queue<string> shields = new Queue<string>();
     public int Shields => shields.Count;
 
@@ -72,6 +72,7 @@ public class SaveEvent : MonoBehaviour
         who = who ?? "";
         if (phase == Phase.Hover) { DoSave(who); return; }
         if (phase == Phase.Falling && !saveEarly) { saveEarly = true; savedBy = who; return; }
+        if (!game.Settings.keep_early) return;
         shields.Enqueue(who);
         AudioSource.PlayClipAtPoint(Fx.Ding(), game.PlayerEye.position, 0.9f);
         game.Show("SHIELD READY! THANKS " + who.ToUpperInvariant(), 3f);

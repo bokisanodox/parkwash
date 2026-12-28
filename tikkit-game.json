@@ -1,7 +1,7 @@
 {
   "id": "parkwash",
   "name": "Parking Wash",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "desc": "pressure wash a giant parking lot while chat drops trash, mud monsters and meteors on you",
   "exe": "parkwash.exe",
   "cover": "cover.png",
@@ -61,14 +61,14 @@
       "name": "SAVE",
       "group": "💚 HELP",
       "icon": "shield",
-      "desc": "Stops the meteor. Sent early? It becomes a SHIELD that stops the next one."
+      "desc": "Stops the meteor (while SAVE? is on screen)."
     },
     {
       "id": "free",
       "name": "UNJAIL",
       "group": "💚 HELP",
       "icon": "unlock",
-      "desc": "Lets the cleaner out of jail. Sent early? It becomes a KEY for the next jail."
+      "desc": "Lets the cleaner out of jail."
     },
     {
       "id": "clean_all",
@@ -187,6 +187,14 @@
       "step": 1,
       "default": 20,
       "desc": "Per gift, 120 at most in total"
+    },
+    {
+      "id": "keep_early",
+      "name": "Keep early SAVE and UNJAIL",
+      "desc": "On: sent too early, they wait for the next meteor or jail",
+      "group": "🎁 Gifts",
+      "type": "toggle",
+      "default": false
     },
     {
       "id": "turbo_seconds",
