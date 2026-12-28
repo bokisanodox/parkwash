@@ -199,23 +199,11 @@ public class Cutscene : MonoBehaviour
             else { GUI.DrawTexture(r, Viewers.Letter(who)); GUI.Label(r, Viewers.Initial(who), letter); }
         }
         else x0 += pic / 2f;
-        Outlined(new Rect(x0 + pic + 24f, by + 10, textW, 70), title, big, new Color(titleColor.r, titleColor.g, titleColor.b, a), 4f, a);
-        if (who.Length > 0) Outlined(new Rect(x0 + pic + 24f, by + 78, textW, 50), "from " + who, small, new Color(1, 1, 1, a), 3f, a);
+        big.fontSize = 54; Hud.Fit(title, big, textW);
+        Hud.Outlined(new Rect(x0 + pic + 24f, by + 10, textW, 70), title, big, titleColor, a, 4f);
+        if (who.Length > 0) { small.fontSize = 34; Hud.Fit("from " + who, small, textW); Hud.Outlined(new Rect(x0 + pic + 24f, by + 78, textW, 50), "from " + who, small, Color.white, a, 3f); }
         GUI.color = old;
         GUI.matrix = Matrix4x4.identity;
     }
 
-    static void Outlined(Rect r, string text, GUIStyle st, Color fill, float th, float alpha)
-    {
-        var old = GUI.color;
-        GUI.color = new Color(0, 0, 0, alpha);
-        for (int i = 0; i < 8; i++)
-        {
-            float an = i * Mathf.PI / 4f;
-            GUI.Label(new Rect(r.x + Mathf.Cos(an) * th, r.y + Mathf.Sin(an) * th, r.width, r.height), text, st);
-        }
-        GUI.color = fill;
-        GUI.Label(r, text, st);
-        GUI.color = old;
-    }
 }

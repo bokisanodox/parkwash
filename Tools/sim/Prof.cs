@@ -1,0 +1,4 @@
+using System; using System.Linq; using System.Collections.Generic; using UnityEngine;
+static class Extra { public static void Go() { } }
+static class Shots { public static void Go(string[] a) { T.Boot(2); T.Run(1); void P(string n, Action f) { T.maxMs = 0; f(); Console.WriteLine($"{n,-28} najsporiji {T.maxMs:0} ms  ({Sim.slow})"); Sim.slow = ""; Sim.slowMs = 0; }
+  foreach (var (x, m) in new[] { ("add_mud", 25000L), ("add_mud", 250000), ("garbage_truck", 250000), ("helicopter", 1000000), ("helper", 100000), ("rain", 100000), ("fire_truck", 250000), ("mud_monster", 100000), ("dirty_all", 1), ("clean_all", 1) }) { P(x + " " + m, () => { T.Act(x, m); T.Settle(200); }); } P("pobjeda+novi dan", () => T.Run(80)); P("meteor", () => { T.Act("fire_truck", 300000); T.Settle(); T.Act("reset", 1); T.Run(80); }); P("40x vreca", () => { for (int i = 0; i < 40; i++) T.Act("add_mud", 5000); T.Settle(); }); P("mirno", () => T.Run(60)); } }

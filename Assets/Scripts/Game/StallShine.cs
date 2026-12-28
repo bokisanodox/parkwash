@@ -20,7 +20,7 @@ public class StallShine : MonoBehaviour
     Material flashMat;
     GUIStyle style;
 
-    class Pop { public Vector3 at; public float t0; public Transform flash; }
+    class Pop { public Vector3 at; public float t0; public Transform flash; public Material mat; }
     readonly List<Pop> pops = new List<Pop>();
 
     public void Init(ParkingGame g)
@@ -52,7 +52,7 @@ public class StallShine : MonoBehaviour
                 armed[i] = false;
                 // ostatak blata na mjestu odmah nestane (racuna se kao da si ga ti oprao)
                 long rest = game.Dirt.ClearRect(ParkingWorld.StallPos(i), StallX, StallZ);
-                if (rest > 0) game.Counter.Cleaned("", rest / (float)DirtMap.Unit);
+                if (rest > 0) game.Player.AddCleaned(rest / (double)DirtMap.Unit);
                 // puno odjednom (npr. clean all): samo par efekata, ostala tiho
                 if (Time.time >= nextAllowed) { Bling(i); nextAllowed = Time.time + 0.15f; }
             }
@@ -66,9 +66,8 @@ public class StallShine : MonoBehaviour
             {
                 float a = Mathf.Clamp01(1f - t / 0.7f);
                 p.flash.localScale = new Vector3(StallX, StallZ, 1f) * (1f + t * 0.15f);
-                var r = p.flash.GetComponent<Renderer>();
-                r.material.color = new Color(0.4f, 1f, 0.5f, 0.55f * a);
-                if (t > 0.7f) { Destroy(p.flash.gameObject); p.flash = null; }
+                p.mat.color = new Color(0.4f, 1f, 0.5f, 0.55f * a);
+                if (t > 0.7f) { Destroy(p.flash.gameObject); Destroy(p.mat); p.flash = null; }
             }
             if (t > 1.3f && p.flash == null) pops.RemoveAt(i);
         }
@@ -88,6 +87,7 @@ public class StallShine : MonoBehaviour
         }
         // zeleni bljesak na tlu
         Transform flash = null;
+        Material fm = null;
         if (flashMat != null)
         {
             var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -98,10 +98,10 @@ public class StallShine : MonoBehaviour
             flash.rotation = Quaternion.Euler(90, 0, 0);
             flash.localScale = new Vector3(StallX, StallZ, 1f);
             var r = q.GetComponent<Renderer>();
-            r.material = new Material(flashMat);
+            r.sharedMaterial = fm = new Material(flashMat);
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
-        pops.Add(new Pop { at = c, t0 = Time.time, flash = flash });
+        pops.Add(new Pop { at = c, t0 = Time.time, flash = flash, mat = fm });
 
         // combo: svako sljedece mjesto unutar 4 s zvoni pola tona vise (do oktave)
         combo = Time.time - lastBling < 4f ? Mathf.Min(combo + 1f, 12f) : 0f;

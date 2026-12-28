@@ -40,6 +40,14 @@ public class Rain : MonoBehaviour
         if (cur == null) Next();
     }
 
+    public void CarryTo(List<TkAction> into)
+    {
+        if (cur != null && cur.budget >= DirtMap.Unit) into.Add(new TkAction { action = "rain", amount = cur.budget / DirtMap.Unit, user = new TkUser { nick = cur.who } });
+        foreach (var j in jobs) into.Add(new TkAction { action = "rain", amount = j.budget / DirtMap.Unit, user = new TkUser { nick = j.who } });
+    }
+
+    public void Cancel() { jobs.Clear(); cur = null; }
+
     void Next()
     {
         cur = jobs.Count > 0 ? jobs.Dequeue() : null;

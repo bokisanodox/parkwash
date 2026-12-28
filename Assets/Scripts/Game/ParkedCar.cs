@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// auto na parkingu. auto gledatelja se doveze, stoji neko vrijeme, ode i ostavi mrlju ulja.
+// auto na parkingu. auto gledatelja se doveze, stoji neko vrijeme, pa ode.
 // auti bez imena su tu od pocetka i ne odlaze
 public class ParkedCar : MonoBehaviour
 {
@@ -120,18 +120,7 @@ public class ParkedCar : MonoBehaviour
     public void Leave()
     {
         if (Leaving) return;
-        bool wasParked = Parked;
         Leaving = true;
-        if (wasParked)
-        {
-            // mrlja ulja gdje je stajao: tocno car_dirt
-            long units = (long)game.Settings.car_dirt;
-            if (units > 0)
-            {
-                game.AddDirtExact(spot, 1.2f, units, 1.3f);
-                game.Counter.Added(nick, units);
-            }
-        }
         path = new[] { new Vector3(spot.x, 0, lane), new Vector3(ParkingWorld.Lot.x / 2f + 6f, 0, lane) };
         leg = 0;
     }

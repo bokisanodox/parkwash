@@ -45,11 +45,16 @@ public static class Models
     // ispeci sve modele odmah na pocetku (inace prvi robot / vreca / auto kratko zakoci igru)
     public static void Prewarm()
     {
-        if (cars == null) LoadCars();
-        foreach (var c in cars) MeshBake.Get(c);
+        bool kit = ParkKit.Has("car_sedan");
+        if (!kit)
+        {
+            if (cars == null) LoadCars();
+            foreach (var c in cars) MeshBake.Get(c);
+        }
         foreach (var r in RobotSet) MeshBake.Get(r, "Brush_");
         foreach (var t in TrashSet) MeshBake.Get(t);
         foreach (var b in BagSet) MeshBake.Get(b);
+        if (kit) return;       // ostalo su stari modeli, koriste se samo ako nema ParkModels.bytes
         var hp = Resources.Load<GameObject>("Models/Helicopter");
         if (hp != null) MeshBake.Get(hp, "Rotor_");
         var gt = Resources.Load<GameObject>("Cars/garbage-truck");

@@ -11,11 +11,18 @@ public class Jail : MonoBehaviour
     int jailers;
     Transform cage;
     float cageY, cageWant;
-    GUIStyle label, nameSt, timeSt, pin, big;
+    GUIStyle label, pin;
     string freedBy = "";
     float freedAt = -10f;
 
     public bool Active => until > Time.time;
+    readonly System.Collections.Generic.Queue<string> keys = new System.Collections.Generic.Queue<string>();
+    public int Keys => keys.Count;
+    public void CarryTo(System.Collections.Generic.List<TkAction> into)
+    {
+        foreach (var k in keys) into.Add(new TkAction { action = "free", amount = 1, user = new TkUser { nick = k } });
+    }
+    public void Cancel() { keys.Clear(); if (Active) { until = 0f; Release(); } }
 
     public void Init(ParkingGame g) => game = g;
 
@@ -23,6 +30,16 @@ public class Jail : MonoBehaviour
     {
         if (seconds <= 0f) return;
         bool was = Active;
+        if (!was && keys.Count > 0)
+        {
+            // kljuc koji je neko ranije poslao: zatvor se odmah otvori
+            string k = keys.Dequeue();
+            freedBy = k; freedAt = Time.time;
+            Viewers.Avatar(k);
+            AudioSource.PlayClipAtPoint(Fx.Clang(), game.PlayerEye.position, 0.7f);
+            Tikkit.Say(k + "'s key kept the cleaner out of jail!");
+            return;
+        }
         // najvise jail_max sekundi zatvora odjednom (ADVANCED), da streamer ne bude zatvoren satima
         float max = Mathf.Max(5f, game.Settings.jail_max);
         until = Mathf.Min(Mathf.Max(Time.time, until) + seconds, Time.time + max);
@@ -41,7 +58,15 @@ public class Jail : MonoBehaviour
 
     public void Free(string who)
     {
-        if (!Active) return;
+        who = who ?? "";
+        if (!Active)
+        {
+            // UNJAIL kad nema zatvora nije bacen: postane KLJUC za sljedeci zatvor
+            keys.Enqueue(who);
+            AudioSource.PlayClipAtPoint(Fx.Ding(), game.PlayerEye.position, 0.9f);
+            game.Show("KEY READY! THANKS " + who.ToUpperInvariant(), 3f);
+            return;
+        }
         until = 0f;
         freedBy = who ?? "";
         freedAt = Time.time;
@@ -119,34 +144,27 @@ public class Jail : MonoBehaviour
         bool freed = Time.time - freedAt < 2.5f;
         if (!Active && !freed) return;
         if (game.Cut != null && game.Cut.Playing) return;
-        if (label == null) { label = Hud.Make(46); nameSt = Hud.Make(72); timeSt = Hud.Make(78); pin = Hud.Make(30); big = Hud.Make(110); }
+        if (label == null) { label = Hud.Make(50); pin = Hud.Make(30); }
         Hud.Begin(out float vw, out float vh);
-        float cx = vw / 2f;
-        if (vw < 1150f) { Hud.BeginCenter(out vw, out vh, out float oyc); cx = vw / 2f; vh -= oyc; }   // uski prozor: sve malo manje
-
         if (Active)
         {
             float left = until - Time.time;
             // resetke preko ekrana (lagano)
-            for (int i = 0; i < 9; i++) Hud.Box(new Rect(vw * (i + 0.5f) / 9f - 7f, -vh, 14f, vh * 3f), new Color(0f, 0f, 0f, 0.18f));
-            float y = vh - 300f;
-            Hud.Outlined(new Rect(0, y, vw, 56), "JAILED BY", label, new Color(1f, 0.55f, 0.35f), 1f, 4f);
+            for (int i = 0; i < 9; i++) Hud.Box(new Rect(vw * (i + 0.5f) / 9f - 7f, 0, 14f, vh), new Color(0f, 0f, 0f, 0.18f));
+            // jedan red pri dnu: [profilna] JAILED BY ime  12S, i traka
+            float y = Hud.Strip(vh, 100f);
             string who = jailers > 1 ? by + " +" + (jailers - 1) : by;
-            float nw = nameSt.CalcSize(new GUIContent(who)).x, ph = 76f, tot = ph + 16 + nw, x0 = cx - tot / 2f;
-            Hud.Pic(new Rect(x0, y + 60, ph, ph), by, pin);
-            nameSt.alignment = TextAnchor.MiddleLeft;
-            Hud.Outlined(new Rect(x0 + ph + 16, y + 60, nw + 20, ph), who, nameSt, Color.white, 1f, 6f);
-            nameSt.alignment = TextAnchor.MiddleCenter;
-            Hud.Outlined(new Rect(0, y + 150, vw, 90), Mathf.CeilToInt(left) + "S LEFT", timeSt, new Color(0.6f, 1f, 0.45f), 1f, 6f);
-            float bw = 520f, bx = cx - bw / 2f, by_ = y + 250f;
+            label.fontSize = 50;
+            Hud.PicLine(vw, y, 60f, by, "JAILED BY " + who + "   " + Mathf.CeilToInt(left) + "S", label, pin, new Color(1f, 0.7f, 0.45f), 1f, 4f, vw - 60f);
+            float bw = 520f, bx = vw / 2f - bw / 2f, by_ = y + 72f;
             Hud.Box(new Rect(bx - 3, by_ - 3, bw + 6, 20), new Color(0, 0, 0, 0.6f));
             Hud.Box(new Rect(bx, by_, bw * Mathf.Clamp01(left / Mathf.Max(total, 0.01f)), 14), new Color(1f, 0.55f, 0.35f));
         }
         else
         {
             float a = Mathf.Clamp01((2.5f - (Time.time - freedAt)) / 0.5f);
-            Hud.Outlined(new Rect(0, 380, vw, 130), "FREE!", big, new Color(0.6f, 1f, 0.45f), a, 8f);
-            if (freedBy != "") Hud.Outlined(new Rect(0, 510, vw, 60), "thanks " + freedBy, label, Color.white, a, 4f);
+            label.fontSize = 60;
+            Hud.PicLine(vw, Hud.Strip(vh, 76f), 66f, freedBy, freedBy != "" ? "FREE!  THANKS " + freedBy : "FREE!", label, pin, new Color(0.6f, 1f, 0.45f), a, 5f, vw - 60f);
         }
         GUI.matrix = Matrix4x4.identity;
     }

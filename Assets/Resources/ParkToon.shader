@@ -2,12 +2,16 @@
 // uv.x = sjaj (0 mat, 1 lak/staklo). svjetlo: sunce scene + ambijent scene + odsjaj neba + rub, magla scene
 Shader "Peracina/ParkToon"
 {
+    Properties { _Flash ("Bljesak kad ga pogodi mlaz", Float) = 0 }
     SubShader
     {
         Tags { "RenderType"="Opaque" "RenderPipeline"="UniversalPipeline" "Queue"="Geometry" }
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         struct A { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
+        CBUFFER_START(UnityPerMaterial)
+        float _Flash;
+        CBUFFER_END
         ENDHLSL
         Pass
         {
@@ -58,6 +62,7 @@ Shader "Peracina/ParkToon"
                 col += SampleSH(reflect(-v, n)) * (0.10 * gl + fr * (0.18 + 0.55 * gl));
                 // svijetli sam: neon, farovi, izlozi (bloom ga uhvati)
                 col = lerp(col, i.color.rgb * 3.0, i.color.a);
+                col = lerp(col, float3(1, 0.95, 0.85), _Flash * 0.45);
                 col = MixFog(col, i.fog * (1.0 - i.color.a * 0.6));
                 return half4(col, 1);
             }

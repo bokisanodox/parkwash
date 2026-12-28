@@ -1,10 +1,11 @@
 {
   "id": "parkwash",
   "name": "Parking Wash",
-  "version": "0.2.0",
-  "desc": "pressure wash a giant parking lot while chat drops trash bags on you",
+  "version": "0.3.0",
+  "desc": "pressure wash a giant parking lot while chat drops trash, mud monsters and meteors on you",
   "exe": "parkwash.exe",
   "cover": "cover.png",
+  "icon": "icon.png",
   "actions": [
     {
       "id": "helper",
@@ -25,7 +26,7 @@
       "name": "FIRE TRUCK",
       "group": "💚 HELP",
       "icon": "drop",
-      "desc": "A fire truck's water cannon cleans exactly the amount you pick (or all dirt, if there is less).",
+      "desc": "A water cannon cleans exactly the amount you pick: lot, trash, cars and wall.",
       "amounts": [
         100000,
         250000,
@@ -39,7 +40,7 @@
       "name": "RAIN",
       "group": "💚 HELP",
       "icon": "drop",
-      "desc": "Rain slowly washes the lot and the cars: exactly the amount you pick (or all dirt, if there is less).",
+      "desc": "Rain slowly washes everything: exactly the amount you pick.",
       "amounts": [
         50000,
         100000,
@@ -60,23 +61,21 @@
       "name": "SAVE",
       "group": "💚 HELP",
       "icon": "shield",
-      "desc": "Stops the meteor (while SAVE? is on screen).",
-      "once": true
+      "desc": "Stops the meteor. Sent early? It becomes a SHIELD that stops the next one."
     },
     {
       "id": "free",
       "name": "UNJAIL",
       "group": "💚 HELP",
       "icon": "unlock",
-      "desc": "Lets the cleaner out of jail.",
-      "once": true
+      "desc": "Lets the cleaner out of jail. Sent early? It becomes a KEY for the next jail."
     },
     {
       "id": "clean_all",
       "name": "CLEAN ALL",
       "group": "💚 HELP",
       "icon": "star",
-      "desc": "Everything is clean right away, then HOLD FOR THE WIN starts.",
+      "desc": "Everything is clean right away, the mud monster too. Then HOLD FOR THE WIN starts.",
       "once": true
     },
     {
@@ -126,12 +125,12 @@
       "name": "MUD MONSTER",
       "group": "😈 SABOTAGE",
       "icon": "skull",
-      "desc": "A mud mountain with eyes spits UP TO the amount you pick. Wash it away sooner and it spits less.",
+      "desc": "A mud golem spits UP TO the amount you pick. Wash it away sooner and it spits less.",
       "amounts": [
-        50000,
         100000,
         250000,
-        500000
+        500000,
+        1000000
       ],
       "unit": "dirt"
     },
@@ -140,21 +139,21 @@
       "name": "JAIL",
       "group": "😈 SABOTAGE",
       "icon": "lock",
-      "desc": "Locks the cleaner in a cage for a while. Time adds up."
+      "desc": "Locks the cleaner in a cage. Time adds up, 120 seconds at most."
     },
     {
       "id": "reset",
       "name": "METEOR (RESET)",
       "group": "😈 SABOTAGE",
       "icon": "bomb",
-      "desc": "Everything gets dirty again like at the start of the day, unless someone sends SAVE."
+      "desc": "Everything gets as dirty as at the start of the day, unless someone sends SAVE. Adds nothing if it is already dirtier."
     },
     {
       "id": "dirty_all",
       "name": "DIRTY ALL",
       "group": "😈 SABOTAGE",
       "icon": "reset",
-      "desc": "Like the meteor, but nobody can save it.",
+      "desc": "Like the meteor, but nobody can stop it. Adds nothing if it is already dirtier.",
       "once": true
     },
     {
@@ -184,10 +183,10 @@
       "group": "🎁 Gifts",
       "type": "number",
       "min": 1,
-      "max": 300,
+      "max": 120,
       "step": 1,
       "default": 20,
-      "desc": "Per gift"
+      "desc": "Per gift, 120 at most in total"
     },
     {
       "id": "turbo_seconds",
@@ -252,7 +251,7 @@
     {
       "id": "advanced",
       "name": "Hidden settings",
-      "desc": "name=value with commas. Example: monster_health=30000, results_seconds=20, jail_max=120, wall_share=25",
+      "desc": "name=value with commas. Example: monster_health=30000, results_seconds=20, jail_max=60, wall_share=25",
       "group": "⚙️ Experts only",
       "type": "text",
       "default": ""

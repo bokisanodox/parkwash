@@ -97,49 +97,48 @@ public class Leaderboard : MonoBehaviour
     {
         if (game == null || Event.current.type != EventType.Repaint) return;
         var cfg = game.Settings;
-        if (!cfg.show_leaderboard) return;
+        if (!cfg.show_leaderboard || game.ResultsUp) return;
         if (changed) Rebuild();
         if (topDirt.Count == 0 && topClean.Count == 0) return;
         if (head == null) { head = Make(34); row = Make(30); }
 
         Hud.Begin(out float vw, out float vh);
         float z = Mathf.Clamp(cfg.leaderboard_size, 10f, 300f) / 100f;
+        bool tall = vh > vw * 1.05f;
         float x = vw * Mathf.Clamp01(cfg.leaderboard_x / 100f);
-        float y = vh * Mathf.Clamp01(cfg.leaderboard_y / 100f);
-        head.fontSize = Mathf.Max(8, Mathf.RoundToInt(34 * z));
-        row.fontSize = Mathf.Max(8, Mathf.RoundToInt(30 * z));
-
-        if (topDirt.Count > 0)
-        {
-            Outlined(new Rect(x, y, 900, 44 * z), "MOST DIRT", head, Red, 3f * z);
-            y += 44 * z;
-            for (int i = 0; i < topDirt.Count; i++, y += 38 * z)
-                Outlined(new Rect(x, y, 900, 38 * z), (i + 1) + ". " + topDirt[i].Key + "  +" + Fmt(topDirt[i].Value), row, Color.white, 3f * z);
-            y += 14 * z;
-        }
-        if (topClean.Count > 0)
-        {
-            Outlined(new Rect(x, y, 900, 44 * z), "TOP CLEANERS", head, Green, 3f * z);
-            y += 44 * z;
-            for (int i = 0; i < topClean.Count; i++, y += 38 * z)
-                Outlined(new Rect(x, y, 900, 38 * z), (i + 1) + ". " + topClean[i].Key + "  -" + Fmt(topClean[i].Value), row, Color.white, 3f * z);
-        }
+        // uspravno (TikTok) ili brojac lijevo: ispod brojaca. inace gore lijevo, pored brojaca
+        float y = cfg.leaderboard_y >= 0f ? vh * Mathf.Clamp01(cfg.leaderboard_y / 100f)
+                : tall || cfg.counter_place == "left" ? game.Counter.FeedBottom : vh * 0.12f;
+        maxW = tall ? vw * 0.66f : vw * 0.27f;
+        List(topDirt, "MOST DIRT", "  +", Red, x, ref y, z);
+        List(topClean, "TOP CLEANERS", "  -", Green, x, ref y, z);
+        Bottom = y;
+        drawnFrame = Time.frameCount;
         GUI.matrix = Matrix4x4.identity;
+    }
+
+    float maxW;
+    int drawnFrame = -1;
+    // gdje zavrsava (legenda giftova pocne ispod). 0 = nije nacrtana
+    float bottom;
+    public float Bottom { get => Time.frameCount - drawnFrame <= 1 ? bottom : 0f; private set => bottom = value; }
+
+    void List(List<KeyValuePair<string, long>> l, string title, string sign, Color c, float x, ref float y, float z)
+    {
+        if (l.Count == 0) return;
+        head.fontSize = Mathf.Max(8, Mathf.RoundToInt(34 * z));
+        Hud.Outlined(new Rect(x, y, 900, 44 * z), title, head, c, 1f, 3f * z);
+        y += 44 * z;
+        for (int i = 0; i < l.Count; i++, y += 38 * z)
+        {
+            string t = (i + 1) + ". " + l[i].Key + sign + Fmt(l[i].Value);
+            row.fontSize = Mathf.Max(8, Mathf.RoundToInt(30 * z));
+            Hud.Fit(t, row, maxW);
+            Hud.Outlined(new Rect(x, y, 900, 38 * z), t, row, Color.white, 1f, 3f * z);
+        }
+        y += 14 * z;
     }
 
     static string Fmt(long v) => v.ToString("N0", CultureInfo.InvariantCulture);
 
-    static void Outlined(Rect r, string text, GUIStyle st, Color fill, float th)
-    {
-        var old = GUI.color;
-        GUI.color = Color.black;
-        for (int i = 0; i < 8; i++)
-        {
-            float a = i * Mathf.PI / 4f;
-            GUI.Label(new Rect(r.x + Mathf.Cos(a) * th, r.y + Mathf.Sin(a) * th + th * 0.5f, r.width, r.height), text, st);
-        }
-        GUI.color = fill;
-        GUI.Label(r, text, st);
-        GUI.color = old;
-    }
 }

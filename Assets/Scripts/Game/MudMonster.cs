@@ -18,6 +18,11 @@ public class MudMonster : MonoBehaviour
         MudMonster alive;
         public Manager(ParkingGame g) { game = g; }
         public bool Alive => alive != null;
+        public void Cancel()
+        {
+            waiting.Clear();
+            if (alive != null) { Object.Destroy(alive.gameObject); alive = null; }
+        }
         public void KillNow() { if (alive != null && alive.dying < 0f) alive.Die(); }
 
         // units = NAJVISE toliko blata ispljune (pa ode sam). ako ga operes prije, ispljune manje
@@ -27,6 +32,13 @@ public class MudMonster : MonoBehaviour
             if (waiting.Count >= 20) { var l = waiting[waiting.Count - 1]; waiting[waiting.Count - 1] = new KeyValuePair<string, long>(l.Key, l.Value + units); }
             else waiting.Add(new KeyValuePair<string, long>(who, units));
             if (alive == null) Next();
+        }
+
+        // sto jos nije ispljunuto prelazi u novu scenu (promjena velicine parkinga)
+        public void CarryTo(List<TkAction> into)
+        {
+            if (alive != null && alive.dying < 0f && alive.cap - alive.committed > 0) into.Add(new TkAction { action = "mud_monster", amount = alive.cap - alive.committed, user = new TkUser { nick = alive.who } });
+            foreach (var w in waiting) into.Add(new TkAction { action = "mud_monster", amount = w.Value, user = new TkUser { nick = w.Key } });
         }
 
         public void Next()
@@ -61,7 +73,10 @@ public class MudMonster : MonoBehaviour
 
     class Blob { public Transform t; public Vector3 a, b; public float t0, dur; public long units; }
 
-    float Rate => Mathf.Max(0f, game.Settings.monster_rate);
+    // brzina: monster_rate, ali tako da cijeli iznos traje barem 20 s (inace bi nestao prije nego ga stignes oprati)
+    float Rate => Mathf.Min(Mathf.Max(0f, game.Settings.monster_rate), Mathf.Max(1f, cap / 20f));
+    void OnDestroy() { foreach (var m in mats) if (m != null) Destroy(m); foreach (var b in blobs) if (b.t != null) Destroy(b.t.gameObject); }
+    readonly List<Material> mats = new List<Material>();
     float Life01 => maxHp <= 0 ? 0f : hp / (float)maxHp;
 
     static MudMonster Spawn(ParkingGame g, string who, Manager m)
@@ -86,8 +101,82 @@ public class MudMonster : MonoBehaviour
         born = Time.time;
         maxHp = hp = (long)Mathf.Max(1f, game.Settings.monster_health) * DirtMap.Unit;
 
+        if (ParkKit.Has("mm_body")) BuildGolem();
+        else BuildOld();
+
+        body.localPosition = new Vector3(0, -Deep, 0);
+        AudioSource.PlayClipAtPoint(Fx.Rumble(), game.PlayerEye.position, 1f);
+        AudioSource.PlayClipAtPoint(Growl(), game.PlayerEye.position, 1f);
+        game.ShakePlayer(1f);
+        game.Show("MUD MONSTER BY " + who.ToUpperInvariant() + "!", 3f);
+        Tikkit.Say(who + " sent a MUD MONSTER! Wash it away!");
+        nextSpit = Time.time + 2.5f;
+        nextTrail = Time.time + 0.5f;
+        nextGrowl = Time.time + 4f;
+    }
+
+    // golem od blata iz Blendera (ParkModels.bytes): tijelo s cunjem na glavi, oci, obrve i dvije ruke koje se micu
+    const float Deep = 5.5f;
+    Vector3 baseScale = new Vector3(3.4f, 3.8f, 3.4f);
+    Transform armL, armR, browL, browR;
+    readonly List<Transform> eyes = new List<Transform>();
+    float throwAt = -10f;
+    bool golem;
+    float dieSize = 1f;
+
+    Transform Piece(string name, Vector3 pos, bool mirror)
+    {
+        var g = ParkKit.Spawn(name, body, pos, Quaternion.identity);
+        g.layer = Layer;
+        g.GetComponent<MeshRenderer>().sharedMaterial = mudMat;
+        if (mirror) g.transform.localScale = new Vector3(-1, 1, 1);
+        return g.transform;
+    }
+
+    void BuildGolem()
+    {
+        golem = true;
+        baseScale = Vector3.one * 1.15f;
+        mudMat = new Material(ParkKit.Material); mats.Add(mudMat);
+        body = new GameObject("Body").transform;
+        body.SetParent(transform, false);
+        body.gameObject.layer = Layer;
+        var col = body.gameObject.AddComponent<SphereCollider>();
+        col.center = new Vector3(0, 1.8f, 0);
+        col.radius = 1.85f;
+        body.localScale = baseScale;
+        Piece("mm_body", Vector3.zero, false);
+        eyes.Add(Piece("mm_eye", new Vector3(-0.44f, 2.72f, 0.98f), false));
+        eyes.Add(Piece("mm_eye", new Vector3(0.44f, 2.72f, 0.98f), false));
+        browL = Piece("mm_brow", new Vector3(-0.44f, 3.06f, 1.14f), false);
+        browR = Piece("mm_brow", new Vector3(0.44f, 3.06f, 1.14f), true);
+        armR = Piece("mm_arm", new Vector3(1.6f, 1.85f, 0.1f), false);
+        armL = Piece("mm_arm", new Vector3(-1.6f, 1.85f, 0.1f), true);
+        Fx.Blob(transform, 6f, 6f, 0.5f);
+    }
+
+    // hoda klateci se, mase rukama, zamahne desnom kad baca blato, trepce i mrsti se kad ga peres
+    void Animate(float dt)
+    {
+        if (!golem) return;
+        float t = Time.time, th = t - throwAt;
+        float sway = Mathf.Sin(t * 3.4f);
+        armL.localRotation = Quaternion.Euler(-20f + sway * 22f, 0, -28f - hitFlash * 25f);
+        float up = th < 0.35f ? Mathf.SmoothStep(-20f, -170f, th / 0.35f) : th < 0.5f ? Mathf.Lerp(-170f, 35f, (th - 0.35f) / 0.15f) : th < 1f ? Mathf.SmoothStep(35f, -20f, (th - 0.5f) / 0.5f) : -20f;
+        armR.localRotation = Quaternion.Euler(up - (th >= 1f ? sway * 22f : 0f), 0, 28f + hitFlash * 25f);
+        float blink = Mathf.Repeat(t, 3.7f) < 0.14f ? 0.12f : 1f - hitFlash * 0.45f;
+        var look = Quaternion.Euler(8f + Mathf.Sin(t * 0.9f) * 5f, Mathf.Sin(t * 0.7f) * 9f, 0);
+        foreach (var e in eyes) { e.localRotation = look; e.localScale = new Vector3(1f, blink, 1f); }
+        float frown = hitFlash * 12f + Mathf.Sin(t * 1.7f) * 3f;
+        browL.localRotation = Quaternion.Euler(0, 0, -frown);
+        browR.localRotation = Quaternion.Euler(0, 0, frown);
+        body.localRotation = Quaternion.Euler(0, 0, sway * 3f);
+    }
+
+    void BuildOld()
+    {
         var sh = Resources.Load<Shader>("PeracinaMonster");
-        mudMat = new Material(sh);
+        mudMat = new Material(sh); mats.Add(mudMat);
 
         body = new GameObject("Body").transform;
         body.SetParent(transform, false);
@@ -102,8 +191,8 @@ public class MudMonster : MonoBehaviour
         // oci: bijelo + zjenica, gledaju u tebe
         eyesRoot = new GameObject("Eyes").transform;
         eyesRoot.SetParent(body, false);
-        var white = new Material(sh); white.SetFloat("_Mud", 0f); white.color = new Color(0.95f, 0.95f, 0.92f);
-        var black = new Material(sh); black.SetFloat("_Mud", 0f); black.color = new Color(0.03f, 0.03f, 0.03f);
+        var white = new Material(sh); mats.Add(white); white.SetFloat("_Mud", 0f); white.color = new Color(0.95f, 0.95f, 0.92f);
+        var black = new Material(sh); mats.Add(black); black.SetFloat("_Mud", 0f); black.color = new Color(0.03f, 0.03f, 0.03f);
         for (int s = -1; s <= 1; s += 2)
         {
             var e = Ball(eyesRoot, white, new Vector3(0.2f * s, 0.62f, 0.5f), new Vector3(0.24f, 0.3f, 0.2f));
@@ -114,18 +203,8 @@ public class MudMonster : MonoBehaviour
             brow.localRotation = Quaternion.Euler(0, 0, -18f * s);
         }
         // usta: tamna rupa
-        var mouthMat = new Material(sh); mouthMat.SetFloat("_Mud", 0f); mouthMat.color = new Color(0.08f, 0.04f, 0.02f);
+        var mouthMat = new Material(sh); mats.Add(mouthMat); mouthMat.SetFloat("_Mud", 0f); mouthMat.color = new Color(0.08f, 0.04f, 0.02f);
         Ball(eyesRoot, mouthMat, new Vector3(0, 0.38f, 0.6f), new Vector3(0.34f, 0.12f, 0.12f));
-
-        body.localPosition = new Vector3(0, -4f, 0);
-        AudioSource.PlayClipAtPoint(Fx.Rumble(), game.PlayerEye.position, 1f);
-        AudioSource.PlayClipAtPoint(Growl(), game.PlayerEye.position, 1f);
-        game.ShakePlayer(1f);
-        game.Show("MUD MONSTER BY " + who.ToUpperInvariant() + "!", 3f);
-        Tikkit.Say(who + " sent a MUD MONSTER! Wash it away!");
-        nextSpit = Time.time + 2.5f;
-        nextTrail = Time.time + 0.5f;
-        nextGrowl = Time.time + 4f;
     }
 
     static Transform Ball(Transform parent, Material m, Vector3 pos, Vector3 scale)
@@ -198,6 +277,7 @@ public class MudMonster : MonoBehaviour
 
     void Die(bool empty = false)
     {
+        dieSize = Size();
         dying = Time.time;
         SettleOwed();
         var mud = game.MudFx;
@@ -232,8 +312,9 @@ public class MudMonster : MonoBehaviour
 
         if (dying >= 0f)
         {
-            float k = 1f - Mathf.Clamp01((Time.time - dying) / 0.6f);
-            body.localScale = new Vector3(3.4f, 3.8f, 3.4f) * Size() * k;
+            float k = 1f - Mathf.Clamp01((Time.time - dying) / 0.9f);
+            // rastopi se u lokvu
+            body.localScale = Vector3.Scale(baseScale, new Vector3(1.6f - 0.6f * k, k, 1.6f - 0.6f * k)) * dieSize;
             if (k <= 0f && blobs.Count == 0)
             {
                 mgr.Next();
@@ -245,10 +326,11 @@ public class MudMonster : MonoBehaviour
         // izranjanje
         rise = Mathf.Clamp01((Time.time - born) / 1.6f);
         float wob = Mathf.Sin(Time.time * 3f) * 0.04f;
-        body.localPosition = new Vector3(0, Mathf.Lerp(-4f, 0f, 1f - (1f - rise) * (1f - rise)), 0);
-        body.localScale = new Vector3(3.4f * (1f + wob), 3.8f * (1f - wob), 3.4f * (1f + wob)) * Size();
+        body.localPosition = new Vector3(0, Mathf.Lerp(-Deep, 0f, 1f - (1f - rise) * (1f - rise)), 0);
+        body.localScale = Vector3.Scale(baseScale, new Vector3(1f + wob, 1f - wob, 1f + wob)) * Size();
         hitFlash = Mathf.MoveTowards(hitFlash, 0f, dt * 4f);
-        mudMat.SetFloat("_Hit", hitFlash);
+        mudMat.SetFloat(golem ? "_Flash" : "_Hit", hitFlash);
+        Animate(dt);
         if (rise < 1f) return;
 
         // dug raste TOCNO rate po sekundi
@@ -285,7 +367,8 @@ public class MudMonster : MonoBehaviour
         if (Time.time > nextSpit && spitPending > 0)
         {
             nextSpit = Time.time + Random.Range(1.4f, 2.2f);
-            Spit();
+            throwAt = Time.time;          // zamah, gruda poleti kad je ruka gore
+            Invoke(nameof(Spit), 0.4f);
         }
         if (Time.time > nextGrowl)
         {
@@ -299,13 +382,18 @@ public class MudMonster : MonoBehaviour
 
     void Spit()
     {
+        if (dying >= 0f || spitPending <= 0) return;       // umro usred zamaha: SettleOwed je to vec spustio
         var b = new Blob();
-        var g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        Destroy(g.GetComponent<Collider>());
+        var g = ParkKit.Spawn("mm_blob", null, Vector3.zero, Quaternion.identity);
+        if (g == null)
+        {
+            g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Destroy(g.GetComponent<Collider>());
+        }
         g.GetComponent<MeshRenderer>().sharedMaterial = mudMat;
         g.transform.localScale = Vector3.one * Mathf.Lerp(0.5f, 1.1f, Mathf.Clamp01(spitPending / 20000f));
         b.t = g.transform;
-        b.a = transform.position + Vector3.up * 3f * Size() + transform.forward * 1.2f;
+        b.a = golem ? armR.TransformPoint(new Vector3(0, -1.5f, 0.2f)) : transform.position + Vector3.up * 3f * Size() + transform.forward * 1.2f;
         var off = Random.insideUnitCircle * 4f;
         b.b = game.Dirt.Clamp(game.PlayerPos + new Vector3(off.x, 0, off.y), 1f);
         b.t0 = Time.time;
@@ -375,7 +463,7 @@ public class MudMonster : MonoBehaviour
         if (game.Cut != null && game.Cut.Playing) return;
         var cam = Camera.main;
         if (cam == null) return;
-        var sp = cam.WorldToScreenPoint(transform.position + Vector3.up * (4.6f * Size() + 0.8f));
+        var sp = cam.WorldToScreenPoint(transform.position + Vector3.up * ((golem ? 5.6f : 4.6f) * Size() + 0.8f));
         if (sp.z <= 0f) return;
         if (nameSt == null) { nameSt = Hud.Make(30); smallSt = Hud.Make(22); }
         float s = Hud.Begin(out float vw, out float vh);

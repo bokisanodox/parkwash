@@ -26,18 +26,103 @@ public static class Hud
         return st;
     }
 
+    // slova se crtaju u samo par stalnih velicina i onda skaliraju: kad se velicina teksta animira (pop),
+    // Unity ne mora svaki frame praviti nova slova (to je kocilo igru)
+    static readonly int[] Sizes = { 16, 24, 36, 56, 84, 128, 190 };
+    static int Fixed(int want)
+    {
+        foreach (int s in Sizes) if (want <= s) return s;
+        return Sizes[Sizes.Length - 1];
+    }
+
     public static void Outlined(Rect r, string text, GUIStyle st, Color fill, float alpha, float th)
     {
+        if (string.IsNullOrEmpty(text) || alpha <= 0.004f) return;
+        int want = Mathf.Max(1, st.fontSize), b = Fixed(want);
+        float k = want / (float)b;
+        var m = GUI.matrix;
         var old = GUI.color;
-        GUI.color = new Color(0, 0, 0, alpha);
-        for (int i = 0; i < 8; i++)
+        st.fontSize = b;
+        GUI.matrix = m * Matrix4x4.Translate(new Vector3(r.x, r.y, 0)) * Matrix4x4.Scale(new Vector3(k, k, 1));
+        float w = r.width / k, h = r.height / k, o = th / k;
+        if (th > 0f)
         {
-            float a = i * Mathf.PI / 4f;
-            GUI.Label(new Rect(r.x + Mathf.Cos(a) * th, r.y + Mathf.Sin(a) * th + th * 0.5f, r.width, r.height), text, st);
+            int n = th < 5f ? 4 : 8;          // tanak rub: 4 kopije su dovoljne
+            GUI.color = new Color(0, 0, 0, alpha);
+            for (int i = 0; i < n; i++)
+            {
+                float a = (i + (n == 4 ? 0.5f : 0f)) * Mathf.PI * 2f / n;
+                GUI.Label(new Rect(Mathf.Cos(a) * o, Mathf.Sin(a) * o + o * 0.5f, w, h), text, st);
+            }
         }
         GUI.color = new Color(fill.r, fill.g, fill.b, fill.a * alpha);
-        GUI.Label(r, text, st);
+        GUI.Label(new Rect(0, 0, w, h), text, st);
         GUI.color = old;
+        GUI.matrix = m;
+        st.fontSize = want;
+    }
+
+    static readonly GUIContent tmp = new GUIContent();
+    public static float Width(string text, GUIStyle st)
+    {
+        int want = Mathf.Max(1, st.fontSize), b = Fixed(want);
+        st.fontSize = b;
+        tmp.text = text;
+        float w = st.CalcSize(tmp).x * want / b;
+        st.fontSize = want;
+        return w;
+    }
+
+    // smanji slova da tekst stane u maxW (duga imena, uspravni ekran)
+    public static void Fit(string text, GUIStyle st, float maxW)
+    {
+        float w = Width(text, st);
+        if (w > maxW) st.fontSize = Mathf.Max(10, Mathf.FloorToInt(st.fontSize * maxW / w));
+    }
+
+    // [profilna] tekst u sredini reda
+    public static void PicLine(float vw, float y, float h, string who, string text, GUIStyle st, GUIStyle pin, Color col, float a, float th, float maxW)
+    {
+        bool pic = !string.IsNullOrEmpty(who);
+        float pw = pic ? h + 12f : 0f;
+        Fit(text, st, maxW - pw);
+        float w = Width(text, st), x = vw / 2f - (w + pw) / 2f;
+        if (pic) Pic(new Rect(x, y, h, h), who, pin, a);
+        var al = st.alignment;
+        st.alignment = TextAnchor.MiddleLeft;
+        Outlined(new Rect(x + pw, y, w + 20f, h), text, st, col, a, th);
+        st.alignment = al;
+    }
+
+    // redovi pri dnu ekrana (zatvor, turbo, obavijesti): svaki koji crta uzme sljedeci red, pa se nikad ne preklope
+    static int stripFrame = -1;
+    static float stripY, lastVh, used;
+    // koliko su redovi pri dnu zauzeli u proslom frameu
+    public static float StripUsed => Time.frameCount - stripFrame > 1 ? 0f : used;
+    // drugo crtanje u istom frameu: kreni opet od dna
+    public static void StripAgain() => stripFrame = -1;
+    public static float Strip(float vh, float h)
+    {
+        if (Time.frameCount != stripFrame) { used = stripFrame == Time.frameCount - 1 ? lastVh - stripY : 0f; stripFrame = Time.frameCount; stripY = vh - 26f; }
+        lastVh = vh;
+        stripY -= h;
+        return stripY;
+    }
+
+    // veliki natpisi na sredini (SAVE, HOLD, YOU WIN) stanu izmedju brojaca i redova pri dnu.
+    // crta se u svojim koordinatama od y = top do y = bottom, funkcija ih smanji i pomakne u slobodan prostor
+    public static float BeginZone(ParkingGame g, float top, float bottom, out float vw, out float vh, out float oy)
+    {
+        float s0 = Mathf.Max(1f, Mathf.Min(Screen.width, Screen.height)) / 1080f;
+        float w0 = Screen.width / s0, h0 = Screen.height / s0;
+        float z0 = g.Counter != null ? g.Counter.ZoneTop : 40f, z1 = g.Counter != null ? g.Counter.ZoneBottom : h0 - 40f;
+        float k = Mathf.Min(1f, Mathf.Min(w0 / 1150f, Mathf.Max(200f, z1 - z0) / (bottom - top)));
+        float s = s0 * k;
+        vw = Screen.width / s;
+        vh = Screen.height / s;
+        oy = (z0 + (z1 - z0 - (bottom - top) * k) * 0.5f) / k - top;
+        GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1)) * Matrix4x4.Translate(new Vector3(0, oy, 0));
+        return s;
     }
 
     // profilna u krugu, ili krug u boji s prvim slovom (st = stil za slovo)
@@ -132,7 +217,7 @@ public class DirtCounter : MonoBehaviour
     const float FeedTime = 1.8f, FeedFast = 0.9f, FeedFade = 0.25f;
 
     ParkingGame game;
-    float shown;
+    double shown;
     GUIStyle title, number, amount, nameSt, banner, help, small, pin;
     float punch, flashRed, playerGreen, lastPlayerClean = -10f;
     readonly List<Vector3> spots = new List<Vector3>();
@@ -150,19 +235,19 @@ public class DirtCounter : MonoBehaviour
 
     public const string LikesName = "LIKES";
 
-    public void Added(string who, float amount)
+    public void Added(string who, long amount)
     {
-        if (Board != null && who != LikesName) Board.AddDirt(who, (long)System.Math.Round(amount));
+        if (Board != null && who != LikesName) Board.AddDirt(who, amount);
         punch = 1f;
         flashRed = 1f;
-        Push(who, (long)System.Math.Round(amount), true);
+        Push(who, amount, true);
     }
 
-    public void Cleaned(string who, float amount)
+    public void Cleaned(string who, long amount)
     {
-        if (string.IsNullOrEmpty(who)) { lastPlayerClean = Time.time; if (Board != null) Board.AddYou((long)System.Math.Round(amount)); return; }   // ti peres: samo zeleni brojac
-        if (Board != null && who != LikesName) Board.AddClean(who, (long)System.Math.Round(amount));
-        Push(who, (long)System.Math.Round(amount), false);
+        if (string.IsNullOrEmpty(who)) { lastPlayerClean = Time.time; if (Board != null) Board.AddYou(amount); return; }   // ti peres: samo zeleni brojac
+        if (Board != null && who != LikesName) Board.AddClean(who, amount);
+        Push(who, amount, false);
     }
 
     // TIKKIT natpis (vidi OnGUI)
@@ -178,7 +263,7 @@ public class DirtCounter : MonoBehaviour
         if (logo == null) logo = Resources.Load<Texture2D>("TikkitLogo");
         if (markSt == null) { markSt = Hud.Make(40); markSt.alignment = TextAnchor.MiddleLeft; }
         markSt.fontSize = Mathf.Max(8, Mathf.RoundToInt(40 * z));
-        float tw = markSt.CalcSize(new GUIContent("tikkit")).x;
+        float tw = Hud.Width("tikkit", markSt);
         float h = 62f * z, ls = 48f * z, pad = 18f * z, gap = 6f * z;
         float w = pad + ls + gap + tw + pad * 1.2f;
         var pill = new Rect(cx - w / 2f, y + 4f * z, w, h);
@@ -207,11 +292,11 @@ public class DirtCounter : MonoBehaviour
         if (feed.Count > 30) feed.RemoveAt(1);
     }
 
-    int lastShown = -1;
+    long lastShown = -1;
     string shownText = "";
     string ShownText()
     {
-        int v = Mathf.RoundToInt(shown);
+        long v = (long)System.Math.Round(shown);
         if (v != lastShown) { lastShown = v; shownText = v.ToString("N0", CultureInfo.InvariantCulture); }
         return shownText;
     }
@@ -231,7 +316,7 @@ public class DirtCounter : MonoBehaviour
         }
     }
 
-    public static string Fmt(float v) => Mathf.RoundToInt(v).ToString("N0", CultureInfo.InvariantCulture);
+    public static string Fmt(double v) => System.Math.Round(v).ToString("N0", CultureInfo.InvariantCulture);
     public static string Fmt(long v) => v.ToString("N0", CultureInfo.InvariantCulture);
     // kratko: 10K, 1.5M
     public static string Short(long v)
@@ -244,8 +329,8 @@ public class DirtCounter : MonoBehaviour
     void Update()
     {
         if (game == null) return;
-        float target = game.DirtLeft;
-        shown = Mathf.Abs(target - shown) < 0.5f ? target : Mathf.Lerp(shown, target, 1f - Mathf.Exp(-8f * Time.deltaTime));
+        double target = game.DirtLeft;
+        shown = System.Math.Abs(target - shown) < 0.5 ? target : shown + (target - shown) * (1f - Mathf.Exp(-8f * Time.deltaTime));
         punch = Mathf.MoveTowards(punch, 0f, Time.deltaTime * 4f);
         flashRed = Mathf.MoveTowards(flashRed, 0f, Time.deltaTime * 2.5f);
         playerGreen = Mathf.MoveTowards(playerGreen, Time.time - lastPlayerClean < 0.6f ? 1f : 0f, Time.deltaTime * 5f);
@@ -287,37 +372,63 @@ public class DirtCounter : MonoBehaviour
             help.alignment = TextAnchor.LowerLeft;
         }
 
+        if (drawn == Time.frameCount) Hud.StripAgain();
+        drawn = Time.frameCount;
+        if (game.ResultsUp) return;              // rezultati su preko cijelog ekrana
         float s = Hud.Begin(out float vw, out float vh);
+        bool film = game.Cut != null && game.Cut.Playing;
 
-        DrawSpots(s);
+        if (!film) DrawSpots(s);
 
         var cfg = game.Settings;
         float z = Mathf.Clamp(cfg.counter_size, 10f, 300f) / 100f;
         float cx = vw * Mathf.Clamp01(cfg.counter_x / 100f);
-        float top = vh * Mathf.Clamp01(cfg.counter_y / 100f);
         float w = vw * 2f;
         var col = CounterColor(cfg.counter_color);
+        bool hasTitle = !string.IsNullOrEmpty(cfg.counter_title);
+        bool wins = (game.Wins > 0 || game.WinGoal > 0) && cfg.show_wins;
+        bool saved = game.Shields > 0 || game.Keys > 0;
+
+        // koliko je sve visoko; ako je brojac dolje, podigni ga da stane do dna
+        float stack = ((hasTitle ? 70f : 0f) + 200f + (wins ? 36f : 0f) + (saved ? 38f : 0f) + (game.ShowLikes ? 110f : 0f)) * z;
+        bool low = cfg.counter_y > 50f;
+        float top = vh * Mathf.Clamp01(cfg.counter_y / 100f);
+        if (top + stack > vh - 20f) top = Mathf.Max(0f, vh - 20f - stack);
+        float feedH = 170f * z;
+        // slobodan prostor za velike natpise na sredini
+        ZoneTop = low ? 40f : top + stack + 8f;
+        reserve = Mathf.MoveTowards(reserve, Mathf.Max(215f, Hud.StripUsed + 14f), Time.deltaTime * 600f);
+        ZoneBottom = low ? top - 20f : vh - reserve;
+        FeedBottom = low ? 60f : top + stack + feedH;
 
         float yy = top;
-        if (!string.IsNullOrEmpty(cfg.counter_title))
+        if (hasTitle)
         {
-            title.fontSize = Mathf.Max(8, Mathf.RoundToInt(64 * z));
+            title.fontSize = Mathf.RoundToInt(64 * z);
             Hud.Outlined(new Rect(cx - w / 2, yy + 15 * z, w, 80 * z), cfg.counter_title, title, Color.white, 1f, 5f * z);
             yy += 70 * z;
         }
         float k = 1f + 0.18f * punch * punch;
-        number.fontSize = Mathf.Max(8, Mathf.RoundToInt(160 * k * z));
+        number.fontSize = Mathf.RoundToInt(160 * k * z);
         var numCol = Color.Lerp(col, Green, playerGreen);
         numCol = Color.Lerp(numCol, Red, flashRed * 0.8f);
         Hud.Outlined(new Rect(cx - w / 2, yy + 15 * z - 90 * z * (k - 1), w, 180 * k * z), ShownText(), number, numCol, 1f, 9f * k * z);
         float under = yy + 200f * z;
 
         // pobjede
-        if ((game.Wins > 0 || game.WinGoal > 0) && cfg.show_wins)
+        if (wins)
         {
-            small.fontSize = Mathf.Max(8, Mathf.RoundToInt(34 * z));
+            small.fontSize = Mathf.RoundToInt(34 * z);
             Hud.Outlined(new Rect(cx - w / 2, under - 8 * z, w, 40 * z), "WINS " + game.WinsText, small, new Color(1f, 0.85f, 0.25f), 1f, 3f * z);
             under += 36 * z;
+        }
+        // spremljeni SAVE i UNJAIL gledalaca (stigli kad nije bilo meteora / zatvora)
+        if (saved)
+        {
+            small.fontSize = Mathf.RoundToInt(34 * z);
+            string t = (game.Shields > 0 ? "SHIELD x" + game.Shields : "") + (game.Shields > 0 && game.Keys > 0 ? "    " : "") + (game.Keys > 0 ? "KEY x" + game.Keys : "");
+            Hud.Outlined(new Rect(cx - w / 2, under - 6 * z, w, 40 * z), t, small, new Color(0.45f, 0.95f, 1f), 1f, 3f * z);
+            under += 38 * z;
         }
 
         // traka lajkova: "LIKES = ADD 10K" i 2,263 / 5,000
@@ -328,85 +439,128 @@ public class DirtCounter : MonoBehaviour
             Hud.Box(new Rect(cx - bw / 2f - 3f * z, by - 3f * z, bw + 6f * z, bh + 6f * z), new Color(0.08f, 0.08f, 0.1f, 0.85f));
             if (fill > 0f) Hud.Box(new Rect(cx - bw / 2f, by, bw * fill, bh), new Color(1f, 0.9f, 0.15f, 1f));
             under = by + bh + 6f * z;
-            small.fontSize = Mathf.Max(8, Mathf.RoundToInt(36 * z));
-            string p1 = "LIKES", p2 = " = ", p3 = (game.LikesClean ? "CLEAN " : "ADD ") + Short(game.LikesDirt);
-            float w1 = small.CalcSize(new GUIContent(p1)).x, w2 = small.CalcSize(new GUIContent(p2)).x, w3 = small.CalcSize(new GUIContent(p3)).x;
-            float x = cx - (w1 + w2 + w3) / 2f, lh = 42f * z;
+            small.fontSize = Mathf.RoundToInt(36 * z);
+            string p1 = "LIKES = ", p3 = (game.LikesClean ? "CLEAN " : "ADD ") + Short(game.LikesDirt);
+            float w1 = Hud.Width(p1, small), w3 = Hud.Width(p3, small);
+            float x = cx - (w1 + w3) / 2f, lh = 42f * z;
             Hud.Outlined(new Rect(x, under, w1, lh), p1, small, new Color(1f, 0.9f, 0.15f), 1f, 3f * z);
-            Hud.Outlined(new Rect(x + w1, under, w2, lh), p2, small, Color.white, 1f, 3f * z);
-            Hud.Outlined(new Rect(x + w1 + w2, under, w3, lh), p3, small, game.LikesClean ? Green : Red, 1f, 3f * z);
+            Hud.Outlined(new Rect(x + w1, under, w3, lh), p3, small, game.LikesClean ? Green : Red, 1f, 3f * z);
             under += 38f * z;
-            Hud.Outlined(new Rect(cx - w / 2, under, w, lh), Fmt(game.LikesNow) + " / " + Fmt(game.LikesGoal), small, Color.white, 1f, 3f * z);
+            if (game.LikesNow != likesSeen || likesText.Length == 0) { likesSeen = game.LikesNow; likesText = Fmt(game.LikesNow) + " / " + Fmt(game.LikesGoal); }
+            Hud.Outlined(new Rect(cx - w / 2, under, w, lh), likesText, small, Color.white, 1f, 3f * z);
             under += 42f * z;
         }
 
+        // kut dolje lijevo: veza s Tikkitom, pomoc za prvi put
+        Corner(vw, vh);
+
         // TIKKIT natpis: crna kapsula, t logo + bijelo "tikkit". 5.5 s.
         // pojavi se kad je 45 s tisina (i 45 s od proslog puta), a najkasnije svakih 12 min (barem 5x na sat)
-        bool feedOn = feed.Count > 0;
+        bool feedOn = feed.Count > 0, center = game.CenterBusy;
         if (feedOn) quietSince = Time.time;
         if (markStart < 0f)
         {
             bool quiet = !feedOn && Time.time - quietSince >= 45f && Time.time - markEnd >= 45f;
             bool overdue = Time.time - markLastStart >= 720f;
-            if (quiet || overdue) { markStart = Time.time; markLastStart = Time.time; }
+            if ((quiet || overdue) && !center && !film) { markStart = Time.time; markLastStart = Time.time; }
         }
         if (markStart >= 0f)
         {
             float t = Time.time - markStart;
             if (t > MarkTime) { markStart = -1f; markEnd = Time.time; quietSince = Time.time; }
-            else Watermark(cx, feedOn ? under + 175f * z : under, z, Mathf.Clamp01(t / 0.4f) * Mathf.Clamp01((MarkTime - t) / 0.4f));
+            else if (!center && !film) Watermark(cx, low ? top - 75f * z : feedOn ? under + 175f * z : under, z, Mathf.Clamp01(t / 0.4f) * Mathf.Clamp01((MarkTime - t) / 0.4f));
         }
 
-        // gledatelj koji je upravo dodao ili ocistio
+        // turbo: traka pri dnu
+        float tl = game.TurboLeft;
+        if (tl > 0f && !film)
+        {
+            float bw = 520f, bx = vw / 2 - bw / 2, y = Hud.Strip(vh, 88f);
+            float fill = Mathf.Clamp01(tl / Mathf.Max(game.TurboTotal, 0.01f));
+            small.fontSize = 44;
+            string tt = "TURBO " + Mathf.CeilToInt(tl) + "s" + (string.IsNullOrEmpty(game.TurboBy) ? "" : "  thanks " + game.TurboBy + "!");
+            Hud.Fit(tt, small, vw - 60f);
+            Hud.Outlined(new Rect(0, y, vw, 50), tt, small, new Color(1f, 0.85f, 0.25f), 1f, 4f);
+            Hud.Box(new Rect(bx - 4, y + 54, bw + 8, 28), new Color(0, 0, 0, 0.6f));
+            Hud.Box(new Rect(bx, y + 58, bw * fill, 20), new Color(1f, 0.75f, 0.15f, 0.95f));
+        }
+
+        // gledatelj koji je upravo dodao ili ocistio. ispod brojaca; dok je na sredini SAVE ili HOLD, u jednom redu pri dnu
         if (feed.Count > 0 && feed[0].t0 >= 0f)
         {
             var f = feed[0];
             float life = feed.Count > 3 ? FeedFast : FeedTime;
             float t = Time.time - f.t0;
             float a = Mathf.Clamp01(t / 0.12f) * Mathf.Clamp01((life - t) / FeedFade);
-            float pop = 1f + Mathf.Max(0f, 0.25f - t) * 1.6f + f.bump * 0.15f;
-            amount.fontSize = Mathf.Max(8, Mathf.RoundToInt(84 * pop * z));
-            Hud.Outlined(new Rect(cx - w / 2, under, w, 96 * z), (f.add ? "+" : "-") + Fmt(f.amount), amount, f.add ? Red : Green, a, 7f * z);
-            float ph = 56f * z;
-            nameSt.fontSize = Mathf.Max(8, Mathf.RoundToInt(46 * z));
-            float nw = nameSt.CalcSize(new GUIContent(f.who)).x;
-            float total = ph + 14f * z + nw;
-            float x0 = cx - total / 2f, y0 = under + 100f * z;
-            Hud.Pic(new Rect(x0, y0, ph, ph), f.who, pin, a);
-            nameSt.alignment = TextAnchor.MiddleLeft;
-            Hud.Outlined(new Rect(x0 + ph + 14f * z, y0, nw + 20, ph), f.who, nameSt, Color.white, a, 4f * z);
-            nameSt.alignment = TextAnchor.MiddleCenter;
+            string amt = (f.add ? "+" : "-") + Fmt(f.amount);
+            var fc = f.add ? Red : Green;
+            if (center)
+            {
+                if (!film) { nameSt.fontSize = 46; Hud.PicLine(vw, Hud.Strip(vh, 60f), 54f, f.who, f.who + "  " + amt, nameSt, pin, fc, a, 4f, vw - 60f); }
+            }
+            else
+            {
+                float fy = low ? top - feedH : under;
+                float pop = 1f + Mathf.Max(0f, 0.25f - t) * 1.6f + f.bump * 0.15f;
+                amount.fontSize = Mathf.RoundToInt(84 * pop * z);
+                Hud.Outlined(new Rect(cx - w / 2, fy, w, 96 * z), amt, amount, fc, a, 7f * z);
+                nameSt.fontSize = Mathf.RoundToInt(46 * z);
+                var m = GUI.matrix;
+                GUI.matrix = m * Matrix4x4.Translate(new Vector3(cx - vw / 2f, 0, 0));
+                Hud.PicLine(vw, fy + 100f * z, 56f * z, f.who, f.who, nameSt, pin, Color.white, a, 4f * z, vw * 0.8f);
+                GUI.matrix = m;
+            }
         }
 
-        // turbo traka dolje na sredini
-        float tl = game.TurboLeft;
-        if (tl > 0f)
+        // obavijest preko sredine; dok je sredina zauzeta, u redu pri dnu
+        string bn = game.Banner;
+        if (bn != "" && !film)
         {
-            float bw = 520f, bh = 26f, bx = vw / 2 - bw / 2, by = vh - 150f;
-            float fill = Mathf.Clamp01(tl / Mathf.Max(game.TurboTotal, 0.01f));
-            Hud.Box(new Rect(bx - 4, by - 4, bw + 8, bh + 8), new Color(0, 0, 0, 0.6f));
-            Hud.Box(new Rect(bx, by, bw * fill, bh), new Color(1f, 0.75f, 0.15f, 0.95f));
-            string tt = "TURBO " + Mathf.CeilToInt(tl) + "s" + (string.IsNullOrEmpty(game.TurboBy) ? "" : "  thanks " + game.TurboBy + "!");
-            small.fontSize = 44;
-            Hud.Outlined(new Rect(0, by - 62, vw, 56), tt, small, new Color(1f, 0.85f, 0.25f), 1f, 4f);
-        }
-
-        if (game.Banner != "") Hud.Outlined(new Rect(0, vh / 2f - 60, vw, 120), game.Banner, banner, Cream, 1f, 8f);
-
-        bool showKeys = cfg.show_controls;
-#if UNITY_EDITOR
-        showKeys = true;
-#endif
-        if (showKeys)
-        {
-            string keys = "WASD walk   SHIFT run   mouse look   hold LEFT CLICK wash   ESC free mouse";
-#if UNITY_EDITOR
-            keys += "      editor:  1 bag  2 robot  3 fire  4 truck  5 turbo  6 heli  7 reset  8 save  9 jail  0 free";
-#endif
-            Hud.Outlined(new Rect(25, vh - 50, vw, 30), keys, help, new Color(1, 1, 1, 0.8f), 0.8f, 2f);
+            if (center) { banner.fontSize = 48; Hud.Fit(bn, banner, vw - 60f); Hud.Outlined(new Rect(0, Hud.Strip(vh, 62f), vw, 58), bn, banner, Cream, 1f, 5f); }
+            else { banner.fontSize = 96; Hud.Fit(bn, banner, vw - (vh > vw ? 320f : 340f)); Hud.Outlined(new Rect(0, vh * 0.5f - 60, vw, 120), bn, banner, Cream, 1f, 8f); }
         }
 
         GUI.matrix = Matrix4x4.identity;
+    }
+
+    // slobodan prostor na sredini i dno mjesta za +/- obavijesti (za ostale dijelove ekrana)
+    public float ZoneTop { get; private set; } = 280f;
+    public float ZoneBottom { get; private set; } = 840f;
+    public float FeedBottom { get; private set; } = 400f;
+    float reserve = 215f;
+    int drawn = -1;
+    long likesSeen = -1;
+    string likesText = "";
+    float connectedAt = -1f, clickAt = -1f;
+    bool everConnected;
+    static float helpUntil = -1f;
+
+    void Corner(float vw, float vh)
+    {
+        // Tikkit nije spojen: mala oznaka, tek nakon 8 s (spajanje traje malo)
+        if (Tikkit.Connected) { connectedAt = Time.unscaledTime; everConnected = true; }
+        else if (connectedAt < 0f) connectedAt = Time.unscaledTime;
+        string t = "";
+        var c = new Color(1f, 0.6f, 0.45f);
+        if (!Tikkit.Connected && Time.unscaledTime - connectedAt > 8f) t = everConnected ? "TIKKIT DISCONNECTED, RECONNECTING..." : "WAITING FOR TIKKIT... START THE GAME FROM TIKKIT";
+        // klik za igranje: mali tekst u kutu, ne preko sredine streama
+        bool free = Cursor.lockState != CursorLockMode.Locked && !PauseMenu.IsOpen;
+        if (!free) clickAt = -1f; else if (clickAt < 0f) clickAt = Time.unscaledTime;
+        if (free && Time.unscaledTime - clickAt < 6f) { t = "CLICK THE GAME TO PLAY"; c = Color.white; }
+        // prvi put na ovom racunalu: kako se igra
+        if (helpUntil < 0f)
+        {
+            helpUntil = PlayerPrefs.GetInt("pw_help", 0) == 0 ? Time.unscaledTime + 25f : 0f;
+            PlayerPrefs.SetInt("pw_help", 1);
+        }
+        bool keys = game.Settings.show_controls || Time.unscaledTime < helpUntil;
+        if (keys && t == "") { t = "WASD WALK   SHIFT RUN   HOLD LEFT CLICK TO WASH   ESC MENU"; c = Color.white; }
+        if (t == "") return;
+        float y = vh > vw ? Hud.Strip(vh, 34f) : vh - 38f;
+        help.fontSize = 24;
+        help.alignment = TextAnchor.MiddleLeft;
+        Hud.Fit(t, help, vw - 48f);
+        Hud.Outlined(new Rect(24, y, vw - 48f, 32), t, help, c, 0.9f, 2.5f);
     }
 
     // zute strelice iznad zadnjih prljavih mjesta

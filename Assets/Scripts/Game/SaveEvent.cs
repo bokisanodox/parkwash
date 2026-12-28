@@ -24,10 +24,19 @@ public class SaveEvent : MonoBehaviour
     GUIStyle big, mid, small, timerSt, pin;
 
     public bool Busy => phase != Phase.Idle;
+    public bool Showing => phase == Phase.Hover || phase == Phase.Saved || phase == Phase.Impact;
     float curVw = 1920f;
 
     // pravi gift za SAVE iz Tikkit pravila (prvi gift koji pokrece "save"), inace null pa ide SaveGift.png
-    static Texture2D SaveGiftPicture()
+    Texture2D rulePic;
+    float nextPic;
+    Texture2D SaveGiftPicture()
+    {
+        if (Time.time >= nextPic) { nextPic = Time.time + 1f; rulePic = FindGiftPicture(); }   // ne trazi datoteku svaki frame
+        return rulePic;
+    }
+
+    static Texture2D FindGiftPicture()
     {
         foreach (var r in Tikkit.Rules)
             if (r != null && r.action == "save" && r.trigger == "gift" && r.gift != null && r.gift.id > 0)
@@ -54,10 +63,34 @@ public class SaveEvent : MonoBehaviour
         queue.Enqueue(who ?? "");
     }
 
+    // SAVE kad nema meteora nije bacen: postane STIT koji zaustavi sljedeci meteor (i pise ko ga je poslao)
+    readonly Queue<string> shields = new Queue<string>();
+    public int Shields => shields.Count;
+
     public void Save(string who)
     {
-        if (phase == Phase.Hover) DoSave(who);
-        else if (phase == Phase.Falling) { saveEarly = true; savedBy = who ?? ""; }
+        who = who ?? "";
+        if (phase == Phase.Hover) { DoSave(who); return; }
+        if (phase == Phase.Falling && !saveEarly) { saveEarly = true; savedBy = who; return; }
+        shields.Enqueue(who);
+        AudioSource.PlayClipAtPoint(Fx.Ding(), game.PlayerEye.position, 0.9f);
+        game.Show("SHIELD READY! THANKS " + who.ToUpperInvariant(), 3f);
+    }
+
+    // novi parking (scena se ucita ponovo): meteori koji cekaju i stitovi prelaze
+    public void CarryTo(List<TkAction> into)
+    {
+        foreach (var s in shields) into.Add(new TkAction { action = "save", amount = 1, user = new TkUser { nick = s } });
+        if (phase == Phase.Falling || phase == Phase.Hover) into.Add(new TkAction { action = "reset", amount = 1, user = new TkUser { nick = resetBy } });
+        foreach (var q in queue) into.Add(new TkAction { action = "reset", amount = 1, user = new TkUser { nick = q } });
+    }
+
+    // FULL RESET iz menija
+    public void Cancel()
+    {
+        queue.Clear(); shields.Clear();
+        if (meteor != null) { meteor.Shatter(); meteor = null; }
+        phase = Phase.Idle; saveEarly = false; rumble.volume = 0f;
     }
 
     void Update()
@@ -84,6 +117,7 @@ public class SaveEvent : MonoBehaviour
                     if (game.MudFx != null) Fx.Burst(game.MudFx, new Vector3(meteor.transform.position.x, 0.1f, meteor.transform.position.z), 60, 3f, 9f);
                     rumble.Play();
                     if (saveEarly) { saveEarly = false; DoSave(savedBy); }
+                    else if (shields.Count > 0) DoSave(shields.Dequeue());
                 }
                 break;
 
@@ -121,7 +155,7 @@ public class SaveEvent : MonoBehaviour
         var at = game.Dirt.Clamp(game.PlayerPos + game.PlayerForward * 9f, 3f);
         meteor = Meteor.Create(game, at, game.PlayerForward);
         Viewers.Avatar(who);
-        if (game.Settings.cutscenes && game.Cut != null) game.Cut.Play(meteor, who, "METEOR!", new Color(1f, 0.55f, 0.15f));
+        if (game.CineAllowed(true)) game.Cut.Play(meteor, who, "METEOR!", new Color(1f, 0.55f, 0.15f));
         game.Show("", 0f);
     }
 
@@ -174,7 +208,7 @@ public class SaveEvent : MonoBehaviour
         {
             big = Hud.Make(130); mid = Hud.Make(56); small = Hud.Make(44); timerSt = Hud.Make(150); pin = Hud.Make(30);
         }
-        float s = Hud.BeginCenter(out float vw, out float vh, out float oy);
+        float s = Hud.BeginZone(game, 200f, 870f, out float vw, out float vh, out float oy);
         curVw = vw;
         float cx = vw / 2f;
         float t = Time.time - phaseAt;
@@ -247,7 +281,12 @@ public class SaveEvent : MonoBehaviour
                 mid.fontSize = 64;
                 Hud.Outlined(new Rect(0, 450, vw, 80), "+" + DirtCounter.Fmt(resetAdded), mid, DirtCounter.Red, a, 5f);
             }
-            ByLine("RESET BY", resetBy, 755f, new Color(1f, 0.6f, 0.45f), a);
+            else
+            {
+                mid.fontSize = 48;
+                Hud.Outlined(new Rect(0, 460, vw, 70), "IT WAS ALREADY DIRTIER THAN A NEW DAY", mid, Color.white, a, 4f);
+            }
+            ByLine("RESET BY", resetBy, 560f, new Color(1f, 0.6f, 0.45f), a);
         }
         GUI.matrix = Matrix4x4.identity;
     }
@@ -260,18 +299,13 @@ public class SaveEvent : MonoBehaviour
         Hud.Outlined(new Rect(0, y, vw, 46), label, mid, col, a, 4f);
         if (string.IsNullOrEmpty(who)) return;
         small.fontSize = 58;
-        float nw = small.CalcSize(new GUIContent(who)).x, ph = 60f, total = ph + 14 + nw;
-        float x0 = vw / 2 - total / 2;
-        Hud.Pic(new Rect(x0, y + 50, ph, ph), who, pin, a);
-        small.alignment = TextAnchor.MiddleLeft;
-        Hud.Outlined(new Rect(x0 + ph + 14, y + 50, nw + 20, ph), who, small, Color.white, a, 5f);
-        small.alignment = TextAnchor.MiddleCenter;
+        Hud.PicLine(vw, y + 50, 60f, who, who, small, pin, Color.white, a, 5f, vw * 0.9f);
     }
 
     // krug od malih kvadratica (prsten)
     static void Ring(Vector2 c, float r, float th, Color col, float fill)
     {
-        int n = Mathf.Clamp(Mathf.RoundToInt(r / 4f), 24, 160);
+        int n = Mathf.Clamp(Mathf.RoundToInt(r / 3f), 24, 90);
         int on = Mathf.RoundToInt(n * Mathf.Clamp01(fill));
         for (int i = 0; i < on; i++)
         {
@@ -375,6 +409,8 @@ public class Meteor : MonoBehaviour, ICutsceneTarget
         mat.SetFloat("_Pulse", pulse);
         glow.intensity = 5f + 2f * pulse;
     }
+
+    void OnDestroy() { if (mat != null) Destroy(mat); }
 
     // spasen: kamen nestane (komadici lete iz SaveEvent)
     public void Shatter()

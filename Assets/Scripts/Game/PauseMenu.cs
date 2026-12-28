@@ -22,6 +22,9 @@ public class PauseMenu : MonoBehaviour
     static readonly string[] LegendIds = { "always", "cycle", "off" };
     static readonly string[] LegendNames = { "ALWAYS", "20 S OF EVERY MIN", "OFF" };
     int pendingSize = -1;     // velicina parkinga: primijeni se kad zatvoris meni (scena se ucita ponovo)
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => IsOpen = false;
+
     ParkingGame game;
     Page page;
     float openedAt;
@@ -55,7 +58,13 @@ public class PauseMenu : MonoBehaviour
 
     void Update()
     {
-        if (editing != null) return;     // tipkanje: tipke cita OnGUI (radi sa starim i novim input sistemom)
+        if (editing != null)     // tipkanje broja ili naslova
+        {
+            if (Controls.Backspace && editText.Length > 0) editText = editText.Substring(0, editText.Length - 1);
+            if (Controls.Escape) CancelEdit();
+            else if (Controls.Enter) EndEdit();
+            return;
+        }
         if (Controls.Escape)
         {
             if (!IsOpen) Open();
@@ -76,13 +85,17 @@ public class PauseMenu : MonoBehaviour
 
     void OnApplicationQuit() { if (game != null) Save(); }      // X na prozoru ili QUIT: glasnoca i mis ostanu zapamceni
 
-    void OnDestroy() { IsOpen = false; }
+    void OnDestroy() { StopTyping(); IsOpen = false; }
+
+    void StopTyping() { Controls.Listen(false); Controls.Typed -= Typed; }
 
     void BeginEdit(string key, string text)
     {
         EndEdit();
         editing = key;
         editText = text ?? "";
+        Controls.Typed += Typed;
+        Controls.Listen(true);
     }
 
     void Typed(char ch)
@@ -96,6 +109,7 @@ public class PauseMenu : MonoBehaviour
     void CancelEdit()
     {
         editing = null;
+        StopTyping();
     }
 
     void EndEdit()
@@ -103,6 +117,7 @@ public class PauseMenu : MonoBehaviour
         if (editing == null) return;
         string k = editing;
         editing = null;
+        StopTyping();
         if (k == "start_dirt")
         {
             if (float.TryParse(editText, out float v)) Put(LocalSettings.StartKey, Mathf.Clamp(v, 1000f, LocalSettings.MaxStart));
@@ -123,6 +138,7 @@ public class PauseMenu : MonoBehaviour
         // nova velicina parkinga: spremi i ucitaj scenu ponovo (novi dan, WINS ostaje)
         if (pendingSize >= 0 && pendingSize != ParkingWorld.Size)
         {
+            game.PrepareReload();      // giftovi koji cekaju prelaze na novi parking
             PlayerPrefs.SetInt("pw_size", pendingSize);
             PlayerPrefs.Save();
             UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
@@ -152,14 +168,6 @@ public class PauseMenu : MonoBehaviour
         GUI.depth = -30;
         GUI.matrix = Matrix4x4.identity;   // mis u koordinatama ekrana
         var e = Event.current;
-        if (editing != null && e.type == EventType.KeyDown)
-        {
-            if (e.keyCode == KeyCode.Backspace) { if (editText.Length > 0) editText = editText.Substring(0, editText.Length - 1); }
-            else if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) EndEdit();
-            else if (e.keyCode == KeyCode.Escape) CancelEdit();
-            else if (e.character != '\0') Typed(e.character);
-            e.Use();
-        }
         s = Mathf.Min(Screen.width / W, Screen.height / H);
         ox = (Screen.width - W * s) / 2f;
         oy = (Screen.height - H * s) / 2f;
@@ -255,6 +263,7 @@ public class PauseMenu : MonoBehaviour
             {
                 Toggle(ref newHover, "cutscenes", "MOVIE CAMERA", y, c.cutscenes); y += Row;
                 Toggle(ref newHover, "fps", "SHOW FPS", y, game.FpsShown); y += Row;
+                Toggle(ref newHover, "limit", "LIMIT TO 60 FPS (FOR OBS)", y, ParkingGame.Limit60); y += Row;
             }
             else
             {
@@ -282,6 +291,13 @@ public class PauseMenu : MonoBehaviour
             if (Button(ref newHover, "quityes", new Rect(150, y, 520, 104), "YES, QUIT", Red)) Application.Quit();
             y += 132;
             if (Button(ref newHover, "quitno", new Rect(150, y, 520, 104), "NO", Green)) page = Page.Main;
+        }
+
+        // verzija i zasluge
+        if (paint && page == Page.Main)
+        {
+            small.fontSize = 20;
+            Hud.Outlined(new Rect(100, panel.yMax + 14, 620, 30), "PARKING WASH  v" + Application.version + "   BY TIKKIT   FONT: LILITA ONE (OFL)", small, new Color(0.8f, 0.82f, 0.9f), 0.8f, 1.5f);
         }
 
         // tikkit logo dolje u ploci
@@ -367,7 +383,7 @@ public class PauseMenu : MonoBehaviour
             Round(new Rect(on ? tg.xMax - 52 : tg.x + 4, tg.y + 4, 48, 48), Color.white, 24f);
         }
         if (!Hit(ref newHover, key, tg)) return;
-        if (key == "fps") game.FpsShown = !on; else Put(key, !on);
+        if (key == "fps") game.FpsShown = !on; else if (key == "limit") ParkingGame.Limit60 = !on; else Put(key, !on);
     }
 
     void Choice(ref string newHover, string key, string name, float y, string now, string[] ids, string[] names)

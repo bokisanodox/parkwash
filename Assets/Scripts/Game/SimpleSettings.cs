@@ -31,11 +31,6 @@ public static class SimpleSettings
             case "bottom": c.counter_x = 50; c.counter_y = 78; break;
             default: c.counter_x = 50; c.counter_y = 1; break;
         }
-        // ljestvica lijevo gore; legenda giftova pocinje ispod nje da se ne preklapaju
-        float z = Mathf.Clamp(c.leaderboard_size, 10f, 300f) / 100f;
-        c.leaderboard_x = 1; c.leaderboard_y = c.counter_place == "left" ? 20 : 12;
-        c.legend_y = c.show_leaderboard ? Mathf.Min(70f, c.leaderboard_y + 32f * z) : 22f;
-
         SplitStart(c);
         Advanced(c, c.advanced);
     }

@@ -25,6 +25,9 @@ public class GarbageTruck : MonoBehaviour, ICutsceneTarget
     int state;               // 0 = dolazi unatrag, 1 = istresa, 2 = odlazi
     float stateAt, nextBeep, speed;
     bool dumped;
+    public string Who => who;
+    public long UnitsLeft => dumped ? 0 : units;
+    long units;              // TOCNO toliko blata istrese (kupljeni iznos)
     AudioSource engine;
 
     public static GarbageTruck Create(ParkingGame game, string who, long units)
@@ -32,7 +35,7 @@ public class GarbageTruck : MonoBehaviour, ICutsceneTarget
         var p = game.PlayerPos;
         float lane = ParkingWorld.NearestLane(p.z);
         // stane 8 m pored igraca, straznjom stranom prema njemu
-        bool fromLeft = p.x > -20f;
+        bool fromLeft = p.x > -ParkingWorld.Lot.x / 4f;
         float side = fromLeft ? -1f : 1f;
         float hx = ParkingWorld.Lot.x / 2f;
         var stop = new Vector3(Mathf.Clamp(p.x + side * 8.5f, -hx + 6f, hx - 6f), 0, lane);
@@ -43,6 +46,7 @@ public class GarbageTruck : MonoBehaviour, ICutsceneTarget
         var truck = root.AddComponent<GarbageTruck>();
         truck.game = game;
         truck.who = who;
+        truck.units = units;
         truck.stop = stop;
         truck.exit = new Vector3(side * (hx + 28f), 0, lane);
 

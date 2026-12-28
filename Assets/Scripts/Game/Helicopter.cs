@@ -30,6 +30,8 @@ public class Helicopter : MonoBehaviour, ICutsceneTarget
     long dirtBytes;
     Transform model, mainRotor, tailRotor, blob;
     AudioSource rotorSound;
+    public string Who => who;
+    public long UnitsLeft => state == 2 ? 0 : dirtBytes / DirtMap.Unit + wallUnits + piecesLeft * (long)ParkingGame.TrashValue;
 
     public static Helicopter Create(ParkingGame game, string who, long units)
     {
@@ -66,7 +68,7 @@ public class Helicopter : MonoBehaviour, ICutsceneTarget
         long total = units;
         heli.piecesLeft = (int)Mathf.Min(60, total / (long)ParkingGame.TrashValue);
         heli.wallUnits = game.WallPart(total, total - heli.piecesLeft * (long)ParkingGame.TrashValue);
-        heli.dirtBytes = (total - heli.wallUnits) * DirtMap.Unit;    // smece se oduzme kad stvarno ispadne
+        heli.dirtBytes = (total - heli.wallUnits - heli.piecesLeft * (long)ParkingGame.TrashValue) * DirtMap.Unit;    // smece je vec odvojeno
 
         heli.rotorSound = root.AddComponent<AudioSource>();
         heli.rotorSound.clip = Fx.Rotor();
@@ -160,8 +162,8 @@ public class Helicopter : MonoBehaviour, ICutsceneTarget
         for (int k = 0; k < 2 && piecesLeft > 0; k++)
         {
             var vel = new Vector3(Random.Range(-6f, 6f), Random.Range(-2f, 1f), Random.Range(-6f, 6f));
-            if (game.FlingTrash(belly + Random.insideUnitSphere * 0.8f, vel, Random.value < 0.4f))
-                dirtBytes -= (long)ParkingGame.TrashValue * DirtMap.Unit;
+            if (!game.FlingTrash(belly + Random.insideUnitSphere * 0.8f, vel, Random.value < 0.4f))
+                dirtBytes += (long)ParkingGame.TrashValue * DirtMap.Unit;      // nema modela: isti iznos kao blato
             piecesLeft--;
         }
         // blato pada u sirokom krugu ispod (do 28 m), dio po dio
@@ -177,7 +179,10 @@ public class Helicopter : MonoBehaviour, ICutsceneTarget
     // sto nije palo dok je lebdio, rasporedi tocno (iznos mora biti tocan)
     void FinishDirt()
     {
-        if (dirtBytes <= 0 || game == null || game.Dirt == null) return;
+        if (game == null || game.Dirt == null) return;
+        dirtBytes += piecesLeft * (long)ParkingGame.TrashValue * DirtMap.Unit;   // smece koje nije stiglo ispasti
+        piecesLeft = 0;
+        if (dirtBytes <= 0) return;
         var g = new Vector3(hover.x, 0, hover.z);
         dirtBytes -= game.Dirt.Topup(g, 28f, dirtBytes % DirtMap.Unit);
         game.AddDirtExact(g, 28f, dirtBytes / DirtMap.Unit, 4f);

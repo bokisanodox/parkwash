@@ -23,6 +23,8 @@ public class FireTruck : MonoBehaviour, ICutsceneTarget
 
     ParkingGame game;
     string who;
+    public string Who => who;
+    public long UnitsLeft => state == 2 ? 0 : budget / DirtMap.Unit;
     long budget, doneBytes, reportedUnits;
     int state;                       // 0 dolazi, 1 stoji i pere, 2 odlazi rikverc
     float stateAt, stopX, startX, speed, range, aimAt, nextReport;
@@ -147,19 +149,18 @@ public class FireTruck : MonoBehaviour, ICutsceneTarget
         }
         else if (state == 1)
         {
-            bool done = budget <= 0 || game.Dirt.SumBytes == 0;
-            if (!done && Time.time - stateAt > SprayTime + 1.5f)
-            {
-                FinishNow();     // ostatak odmah, da iznos uvijek bude tocan
-                done = true;
-            }
+            bool done = budget <= 0 || game.Dirt.SumBytes == 0 || Time.time - stateAt > SprayTime + 1.5f;
             if (done)
             {
+                // ostatak odmah (parking, smece, auti, zid): ocisti TOCNO kupljeni iznos, ili sve sto ima
+                long got = game.CleanAnywhere(budget);
+                budget -= got;
+                doneBytes += got;
                 Report();
                 state = 2;
                 stateAt = Time.time;
                 jet.enabled = false;
-                if (game.Dirt.SumBytes == 0 && budget > 0) game.Show("PARKING IS CLEAN!", 2f);
+                if (game.AllClean) game.Show("PARKING IS CLEAN!", 2f);
             }
             else
             {
@@ -243,18 +244,6 @@ public class FireTruck : MonoBehaviour, ICutsceneTarget
         if (Random.value < 0.15f) Fx.Burst(mist, end, 1, 0.6f, 0.6f);
     }
 
-    // ostatak budzeta skine s najprljavijih mjesta, prvo oko kamiona
-    void FinishNow()
-    {
-        var c = transform.position;
-        for (int k = 0; k < 3000 && budget > 0 && game.Dirt.SumBytes > 0; k++)
-        {
-            var p = game.Dirt.DirtiestNear(k < 1500 ? c : Vector3.zero, k < 1500 ? 40f : ParkingWorld.Reach);
-            long got = game.Dirt.Wash(p, WashRadius, 1f, budget);
-            budget -= got;
-            doneBytes += got;
-        }
-    }
 
     void Sirens()
     {

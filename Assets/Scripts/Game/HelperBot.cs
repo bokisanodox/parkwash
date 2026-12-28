@@ -10,6 +10,8 @@ public class HelperBot : MonoBehaviour
     ParkingGame game;
     Vector3 target;
     float dieAt, retargetAt, nextReport, bornAt;
+    float idle;
+    public long UnitsLeft => leaving ? 0 : budget / DirtMap.Unit;
     long budget, doneBytes, reportedUnits;   // robot ocisti TOCNO kupljeni iznos, pa ode
     bool leaving;
     readonly List<Transform> brushes = new List<Transform>();
@@ -84,6 +86,9 @@ public class HelperBot : MonoBehaviour
             doneBytes += got;
             if (budget <= 0) { leaving = true; dieAt = Time.time + 0.6f; Report(); }   // odradio je svoje
         }
+        // parking je cist ali zid ili auti nisu: robot to ocisti odmah. kad je SVE cisto ceka novo blato
+        idle = !leaving && game.Dirt.SumBytes == 0 && game.LiveTrash == 0 && !game.AllClean ? idle + dt : 0f;
+        if (idle > 2f) dieAt = Time.time;
         if (Time.time > nextReport) { nextReport = Time.time + 1.5f; Report(); }
     }
 

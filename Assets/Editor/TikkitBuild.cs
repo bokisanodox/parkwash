@@ -15,6 +15,9 @@ public static class TikkitBuild
     static void BuildAndInstall()
     {
         Directory.CreateDirectory(GameDir);
+        KeepOldModelsOut();
+        PlayerSettings.companyName = "Tikkit";
+        PlayerSettings.bundleVersion = JsonVersion();
         // prozor koji se moze razvlaciti na bilo koju velicinu (polozeno ili uspravno), Alt+Enter = cijeli ekran.
         // igra sama zapamti zadnju velicinu prozora
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
@@ -41,13 +44,41 @@ public static class TikkitBuild
         }
 
         string project = Directory.GetParent(Application.dataPath).FullName;
-        foreach (var f in new[] { "tikkit-game.json", "cover.png" })
+        foreach (var f in new[] { "tikkit-game.json", "cover.png", "icon.png", "licenses/LilitaOne-OFL.txt" })
         {
             var src = Path.Combine(project, f);
-            if (File.Exists(src)) File.Copy(src, Path.Combine(GameDir, f), true);
+            if (File.Exists(src))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(GameDir, f)));
+                File.Copy(src, Path.Combine(GameDir, f), true);
+            }
             else Debug.LogWarning("tikkit build: nema " + f + " u " + project);
         }
         Debug.Log("tikkit build: gotovo -> " + GameDir + "  (" + (report.summary.totalSize / (1024 * 1024)) + " MB)");
+    }
+
+    // stari modeli (i preuzeti helikopter bez poznate licence) se vise ne koriste: igra ima nove iz ParkModels.bytes.
+    // sve iz foldera Resources ide u igru, pa ih premjesti u Assets/_OldModels (nista se ne brise)
+    static void KeepOldModelsOut()
+    {
+        if (!File.Exists("Assets/Resources/ParkModels.bytes")) return;
+        foreach (var name in new[] { "Models", "Cars" })
+        {
+            string from = "Assets/Resources/" + name, to = "Assets/_OldModels/" + name;
+            if (!AssetDatabase.IsValidFolder(from) || AssetDatabase.IsValidFolder(to)) continue;
+            if (!AssetDatabase.IsValidFolder("Assets/_OldModels")) AssetDatabase.CreateFolder("Assets", "_OldModels");
+            string err = AssetDatabase.MoveAsset(from, to);
+            Debug.Log(string.IsNullOrEmpty(err) ? "tikkit build: " + from + " premjesten u " + to : "tikkit build: " + err);
+        }
+    }
+
+    // verzija igre = "version" iz tikkit-game.json
+    static string JsonVersion()
+    {
+        string f = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "tikkit-game.json");
+        if (!File.Exists(f)) return PlayerSettings.bundleVersion;
+        var m = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(f), "\"version\"\\s*:\\s*\"([^\"]+)\"");
+        return m.Success ? m.Groups[1].Value : PlayerSettings.bundleVersion;
     }
 
     [MenuItem("Tikkit/Open game folder")]

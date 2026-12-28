@@ -16,12 +16,25 @@ public static class Viewers
     public static MonoBehaviour host;     // na njemu se vrti skidanje slika
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void Reset() { urls.Clear(); pics.Clear(); letters.Clear(); loading.Clear(); }
+    static void Reset() { byId.Clear(); owner.Clear(); used.Clear(); urls.Clear(); pics.Clear(); letters.Clear(); loading.Clear(); }
 
     // prikazno ime (bez emojija koje font ne zna nacrtati), najvise 20 znakova
+    // dva razlicita gledaoca s istim nadimkom: drugi dobije "ime 2", da im se ne mijesaju bodovi ni slike
+    static readonly Dictionary<string, string> byId = new Dictionary<string, string>(), owner = new Dictionary<string, string>();
+
     public static string Name(TkUser u)
     {
         if (u == null) return "";
+        if (string.IsNullOrEmpty(u.id)) return Clean(u);
+        if (byId.TryGetValue(u.id, out var known)) return known;
+        string n = Clean(u), use = n;
+        for (int k = 2; n.Length > 0 && owner.TryGetValue(use, out var id) && id != u.id; k++) use = n + " " + k;
+        if (n.Length > 0) { byId[u.id] = use; owner[use] = u.id; }
+        return use;
+    }
+
+    static string Clean(TkUser u)
+    {
         string raw = !string.IsNullOrEmpty(u.nick) ? u.nick : u.name ?? "";
         var sb = new StringBuilder();
         foreach (char c in raw)
@@ -48,6 +61,7 @@ public static class Viewers
     public static Texture2D Avatar(string name)
     {
         if (string.IsNullOrEmpty(name)) return null;
+        used[name] = Time.unscaledTime;
         if (pics.TryGetValue(name, out var t)) return t;
         if (host != null && urls.TryGetValue(name, out var url) && !loading.Contains(name))
         {
@@ -55,6 +69,18 @@ public static class Viewers
             host.StartCoroutine(Load(name, url));
         }
         return null;
+    }
+
+    // dug stream = hiljade gledalaca: slike koje niko nije gledao 2 min se izbrisu, da memorija ne raste
+    static readonly Dictionary<string, float> used = new Dictionary<string, float>();
+    static void Trim()
+    {
+        if (pics.Count + letters.Count < 400) return;
+        float old = Time.unscaledTime - 120f;
+        foreach (var d in new[] { pics, letters })
+            foreach (var k in new List<string>(d.Keys))
+                if (!used.TryGetValue(k, out var u) || u < old) { if (d[k] != null) Object.Destroy(d[k]); d.Remove(k); }
+        foreach (var k in new List<string>(used.Keys)) if (used[k] < old) used.Remove(k);
     }
 
     static IEnumerator Load(string name, string url)
@@ -70,6 +96,8 @@ public static class Viewers
                 if (src != null) { circle = Circle(src, new Color(1, 1, 1, 1)); Object.Destroy(src); }
             }
             else Debug.Log("tikkit: profilna nije skinuta (" + name + "): " + req.error);
+            Trim();
+            loading.Remove(name);
             pics[name] = circle;   // null = nema slike, crta se slovo
         }
     }
@@ -77,7 +105,9 @@ public static class Viewers
     // krug u boji imena (za "prvo slovo" kad nema slike)
     public static Texture2D Letter(string name)
     {
+        used[name ?? ""] = Time.unscaledTime;
         if (letters.TryGetValue(name ?? "", out var t)) return t;
+        Trim();
         float h = (Mathf.Abs((name ?? "").GetHashCode()) % 360) / 360f;
         var fill = Color.HSVToRGB(h, 0.55f, 0.85f);
         var px = new Color32[Size * Size];
@@ -196,24 +226,12 @@ public class ViewerTags : MonoBehaviour
                 {
                     GUI.DrawTexture(rect, Viewers.Letter(tg.name));
                     letterStyle.fontSize = Mathf.RoundToInt(size * 0.5f);
-                    GUI.Label(rect, Viewers.Initial(tg.name), letterStyle);
+                    Hud.Outlined(rect, Viewers.Initial(tg.name), letterStyle, Color.white, 1f, 0f);
                 }
             }
             nameStyle.fontSize = Mathf.Max(10, Mathf.RoundToInt(size * 0.26f));
-            Outlined(new Rect(x - 200 * ui, y + 2, 400 * ui, size * 0.4f), tg.name, nameStyle, Mathf.Max(1.5f, size * 0.03f));
+            Hud.Outlined(new Rect(x - 200 * ui, y + 2, 400 * ui, size * 0.4f), tg.name, nameStyle, Color.white, 1f, Mathf.Max(1.5f, size * 0.03f));
         }
     }
 
-    static void Outlined(Rect r, string text, GUIStyle st, float th)
-    {
-        var old = GUI.color;
-        GUI.color = Color.black;
-        for (int i = 0; i < 8; i++)
-        {
-            float a = i * Mathf.PI / 4f;
-            GUI.Label(new Rect(r.x + Mathf.Cos(a) * th, r.y + Mathf.Sin(a) * th, r.width, r.height), text, st);
-        }
-        GUI.color = old;
-        GUI.Label(r, text, st);
-    }
 }

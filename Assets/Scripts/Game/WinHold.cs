@@ -70,7 +70,6 @@ public class WinHold : MonoBehaviour
                 game.DayFill();
                 game.Counter.Board.RoundStart = Time.time;
                 game.Show("NEW DAY, NEW MUD", 3f);
-                game.ReleaseHeld();     // giftovi poslani za vrijeme proslave
             }
             return;
         }
@@ -93,6 +92,18 @@ public class WinHold : MonoBehaviour
     }
 
     public bool Busy => celebrating;
+    public bool ResultsUp => resultsUp;
+    public bool Holding => holding;
+    public bool Showing => holding || celebrating || Time.time - brokeAt < 1.5f;
+
+    // novi dan iz menija dok traje proslava
+    public void Cancel()
+    {
+        celebrating = false; holding = false; resultsUp = false;
+        if (challenge) { game.Wins = 0; challenge = false; }
+        results.Hide();
+        confetti.Clear();
+    }
 
     // samo za probu u editoru (F5)
     public void TestWin() { if (!celebrating) Win(); }
@@ -168,7 +179,7 @@ public class WinHold : MonoBehaviour
         if (!holding && !celebrating && !broke) return;
         if (game.Cut != null && game.Cut.Playing) return;
         if (big == null) { big = Hud.Make(110); num = Hud.Make(200); mid = Hud.Make(56); }
-        float s = Hud.BeginCenter(out float vw, out float vh, out float oy);
+        float s = Hud.BeginZone(game, holding ? 300f : 250f, holding ? 830f : 700f, out float vw, out float vh, out float oy);
         lastVw = vw; lastVh = vh; lastOy = oy;
         float cx = vw / 2f;
 
@@ -182,7 +193,7 @@ public class WinHold : MonoBehaviour
             Hud.Outlined(new Rect(0, 300, vw, 130), "HOLD FOR THE WIN", big, Color.white, 1f, 9f);
             var c = new Vector2(cx, 620);
             // prsten: dio koji je prosao svijetli
-            int n = 90;
+            int n = 60;
             float done = Mathf.Clamp01(t / total);
             for (int i = 0; i < n; i++)
             {

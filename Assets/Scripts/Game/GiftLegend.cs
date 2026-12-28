@@ -6,7 +6,7 @@ using UnityEngine;
 // prikaz: legend_mode = always / cycle (20 s vidljivo, 40 s skriveno) / off
 public class GiftLegend : MonoBehaviour
 {
-    class Row { public bool help; public Texture2D pic; public string label; public Texture2D icon; public string value; }
+    class Row { public bool help; public Texture2D pic; public string label; public Texture2D icon; public string value; public bool named; }
 
     ParkingGame game;
     readonly List<Row> left = new List<Row>(), right = new List<Row>();
@@ -46,6 +46,7 @@ public class GiftLegend : MonoBehaviour
     void Build()
     {
         dirty = false;
+        missing = false;
         left.Clear(); right.Clear();
         foreach (var r in Tikkit.Rules)
         {
@@ -57,18 +58,20 @@ public class GiftLegend : MonoBehaviour
             if (trig == "gift" && r.gift != null && r.gift.id > 0)
             {
                 row.pic = Tikkit.GiftPicture(r.gift);
-                row.label = r.gift.name;
+                row.label = r.gift.name ?? "";
+                if (row.pic == null) missing = true;
             }
             else if (trig == "gift")
             {
+                row.named = true;
                 row.pic = Icon("gift");
                 row.label = r.max_coins > 0 ? r.min_coins + "-" + r.max_coins : (r.min_coins > 0 ? r.min_coins + "+" : "ANY");
             }
-            else if (trig == "likes") { row.pic = Icon("likes"); row.label = Mathf.Max(1, r.every) + " LIKES"; }
-            else if (trig == "follow" || trig == "follows") { row.pic = Icon("follow"); row.label = r.every > 1 ? r.every + " FOLLOWS" : "FOLLOW"; }
-            else if (trig == "share") { row.pic = Icon("share"); row.label = r.every > 1 ? r.every + " SHARES" : "SHARE"; }
-            else if (trig == "sub") { row.pic = Icon("sub"); row.label = "SUB"; }
-            else if (trig == "chat") { row.pic = Icon("chat"); row.label = string.IsNullOrEmpty(r.text) ? "CHAT" : r.text; }
+            else if (trig == "likes") { row.named = true; row.pic = Icon("likes"); row.label = Mathf.Max(1, r.every) + " LIKES"; }
+            else if (trig == "follow" || trig == "follows") { row.named = true; row.pic = Icon("follow"); row.label = r.every > 1 ? r.every + " FOLLOWS" : "FOLLOW"; }
+            else if (trig == "share") { row.named = true; row.pic = Icon("share"); row.label = r.every > 1 ? r.every + " SHARES" : "SHARE"; }
+            else if (trig == "sub") { row.named = true; row.pic = Icon("sub"); row.label = "SUB"; }
+            else if (trig == "chat") { row.named = true; row.pic = Icon("chat"); row.label = string.IsNullOrEmpty(r.text) ? "CHAT" : r.text; }
             else continue;
             (help ? left : right).Add(row);
         }
@@ -101,7 +104,7 @@ public class GiftLegend : MonoBehaviour
     void OnGUI()
     {
         if (Event.current.type != EventType.Repaint || game == null) return;
-        if (game.Cut != null && game.Cut.Playing) return;
+        if (game.ResultsUp || (game.Cut != null && game.Cut.Playing)) return;
         string mode = game.Settings.legend_mode;
         if (mode == "off") return;
         float alpha = 1f;
@@ -111,50 +114,73 @@ public class GiftLegend : MonoBehaviour
             if (t > 20f) return;
             alpha = Mathf.Clamp01(t / 0.5f) * Mathf.Clamp01((20f - t) / 0.5f);
         }
-        if (dirty) Build();
-        // slicica koja se jos skidala: probaj opet kad stigne novi rules (Rebuild)
+        // slicica gifta se mozda jos skida u Tikkitu: probaj opet svake 2 s dok ne stigne
+        if (dirty || (missing && Time.unscaledTime > nextTry)) { nextTry = Time.unscaledTime + 2f; Build(); }
         if (left.Count == 0 && right.Count == 0) return;
 
-        float s = Hud.Begin(out float vw, out float vh);
+        Hud.Begin(out float vw, out float vh);
+        bool tall = vh > vw * 1.05f;
+        if (tall && game.CenterBusy) return;       // uspravno: SAVE i HOLD trebaju cijelu sirinu
         float k = Mathf.Clamp(game.Settings.legend_size, 40f, 200f) / 100f;
-        if (valSt == null) { valSt = Hud.Make(30); nameSt = Hud.Make(18); }
-        Column(left, false, vw, vh, k, alpha);
-        Column(right, true, vw, vh, k, alpha);
+        if (valSt == null) { valSt = Hud.Make(30); nameSt = Hud.Make(22); }
+        float set = game.Settings.legend_y >= 0f ? vh * Mathf.Clamp01(game.Settings.legend_y / 100f) : -1f;
+        float under = tall ? game.Counter.FeedBottom : vh * 0.12f;
+        float board = game.Counter.Board.Bottom;
+        Column(left, false, vw, vh, set >= 0f ? set : Mathf.Max(under, board > 0f ? board + 12f : 0f), k, alpha);
+        Column(right, true, vw, vh, set >= 0f ? set : game.Settings.counter_place == "right" ? game.Counter.FeedBottom : under, k, alpha);
         GUI.matrix = Matrix4x4.identity;
     }
 
-    void Column(List<Row> rows, bool onRight, float vw, float vh, float k, float alpha)
+    bool missing;
+    float nextTry;
+
+    void Column(List<Row> rows, bool onRight, float vw, float vh, float top, float k, float alpha)
     {
         if (rows.Count == 0) return;
-        float top = vh * Mathf.Clamp01(game.Settings.legend_y / 100f);   // legend_y: SimpleSettings ga spusti ispod ljestvice
-        float avail = vh - top - 20f;
+        float avail = vh - top - 60f;
         float rowH = 112f * k;
-        if (rows.Count * rowH > avail) { k *= avail / (rows.Count * rowH); rowH = 112f * k; }
+        int per = rows.Count, first = 0;
+        if (rows.Count * rowH > avail)
+        {
+            // malo smanji; ako i dalje ne stane, listaj strane svakih 8 s umjesto da slova budu necitka
+            float k2 = Mathf.Max(k * 0.78f, k * avail / (rows.Count * rowH));
+            k = k2; rowH = 112f * k;
+            per = Mathf.Max(1, Mathf.FloorToInt(avail / rowH + 0.01f));
+            if (per < rows.Count)
+            {
+                int pages = Mathf.CeilToInt(rows.Count / (float)per);
+                first = (int)(Time.time / 8f) % pages * per;
+            }
+            else per = rows.Count;
+        }
         float pic = 70f * k, ic = 44f * k, pad = 14f * k;
         float colW = pic + ic + 6f * k;
         float x0 = onRight ? vw - pad - colW : pad;
         var col = onRight ? Red : Green;
         var old = GUI.color;
-        for (int i = 0; i < rows.Count; i++)
+        for (int i = first; i < rows.Count && i < first + per; i++)
         {
             var r = rows[i];
-            float y = top + i * rowH;
+            float y = top + (i - first) * rowH;
             // tamna podloga za citljivost
-            GUI.DrawTexture(new Rect(x0 - 6f * k, y - 4f * k, colW + 12f * k, rowH - 6f * k), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, 0.32f * alpha), 0f, 16f * k);
+            GUI.DrawTexture(new Rect(x0 - 6f * k, y - 4f * k, colW + 12f * k, rowH - 6f * k), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, new Color(0f, 0f, 0f, 0.38f * alpha), 0f, 16f * k);
             // slicica gifta uz rub, ikona efekta prema sredini
             var picR = new Rect(onRight ? x0 + colW - pic : x0, y, pic, pic);
             var icR = new Rect(onRight ? picR.x - ic - 6f * k : picR.xMax + 6f * k, y + pic - ic, ic, ic);
             if (r.pic != null) { GUI.color = new Color(1, 1, 1, alpha); GUI.DrawTexture(picR, r.pic, ScaleMode.ScaleToFit); }
-            if (r.pic == null || r.pic == Icon("gift") || r.pic == Icon("likes") || r.pic == Icon("follow") || r.pic == Icon("share") || r.pic == Icon("sub") || r.pic == Icon("chat"))
-            {
-                // nema slike gifta (jos se skida) ili nije gift: ime preko donjeg dijela
-                nameSt.fontSize = Mathf.Max(8, Mathf.RoundToInt(17 * k));
-                Hud.Outlined(new Rect(picR.x - 20f * k, picR.yMax - 22f * k, picR.width + 40f * k, 24f * k), r.label, nameSt, Color.white, alpha, 2f * k);
-            }
             if (r.icon != null) { GUI.color = new Color(1, 1, 1, alpha); GUI.DrawTexture(icR, r.icon, ScaleMode.ScaleToFit); }
             GUI.color = old;
-            valSt.fontSize = Mathf.Max(8, Mathf.RoundToInt(30 * k));
-            Hud.Outlined(new Rect(x0 - 20f * k, y + pic, colW + 40f * k, 36f * k), r.value, valSt, col, alpha, 3f * k);
+            if (r.pic == null || r.named)
+            {
+                // nema slike gifta (jos se skida) ili nije gift: ime preko donjeg dijela
+                nameSt.fontSize = Mathf.RoundToInt(24 * k);
+                Hud.Fit(r.label, nameSt, pic + 6f * k);
+                if (nameSt.fontSize < 17 * k) { nameSt.fontSize = Mathf.RoundToInt(24 * k); Hud.Fit(r.label, nameSt, colW + 8f * k); Hud.Outlined(new Rect(x0 - 4f * k, y - 2f * k, colW + 8f * k, 26f * k), r.label, nameSt, Color.white, alpha, 2.5f * k); }
+                else Hud.Outlined(new Rect(picR.x - 3f * k, picR.yMax - 26f * k, picR.width + 6f * k, 26f * k), r.label, nameSt, Color.white, alpha, 2.5f * k);
+            }
+            valSt.fontSize = Mathf.RoundToInt(32 * k);
+            Hud.Fit(r.value, valSt, colW + 10f * k);
+            Hud.Outlined(new Rect(x0 - 5f * k, y + pic, colW + 10f * k, 36f * k), r.value, valSt, col, alpha, 3f * k);
         }
         GUI.color = old;
     }

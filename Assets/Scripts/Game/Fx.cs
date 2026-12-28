@@ -165,8 +165,10 @@ public static class Fx
     }
 
     // zvuk perača: sum + brujanje motora, vrti se u krug
+    static AudioClip washerClip, splatClip;
     public static AudioClip WasherLoop()
     {
+        if (washerClip != null) return washerClip;
         int rate = 44100, n = rate * 2;
         var data = new float[n];
         float lp = 0, lp2 = 0;
@@ -191,7 +193,7 @@ public static class Fx
         }
         var clip = AudioClip.Create("washer", n, 1, rate, false);
         clip.SetData(data, 0);
-        return clip;
+        return washerClip = clip;
     }
 
     static AudioClip engineClip, beepClip, boomClip, rotorClip;
@@ -655,6 +657,7 @@ public static class Fx
     // tup "splat" kad blato padne
     public static AudioClip Splat()
     {
+        if (splatClip != null) return splatClip;
         int rate = 44100, n = rate / 3;
         var data = new float[n];
         float lp = 0;
@@ -670,6 +673,13 @@ public static class Fx
         }
         var clip = AudioClip.Create("splat", n, 1, rate, false);
         clip.SetData(data, 0);
-        return clip;
+        return splatClip = clip;
+    }
+
+    // izracunaj sve zvukove na ucitavanju, da prvi kamion / meteor / kisa ne zakoce igru
+    public static void Prewarm()
+    {
+        WasherLoop(); Splat(); MeteorRoar(); Rumble(); Chime(); RainLoop(); MudGrit(); Ding(); Tick(); Pop(); Fanfare(); Break(); Siren();
+        Whoosh(); Wind(); Music(); AirBrake(); Hydraulic(); Clang(); Rotor(); Engine(); Beep(); Boom();
     }
 }

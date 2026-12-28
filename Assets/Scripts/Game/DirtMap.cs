@@ -28,6 +28,9 @@ public class DirtMap
     readonly byte[] tileBuf = new byte[T * T * 4];
     readonly bool canCopy;
     bool fullDirty;
+    bool[] usedCells;
+    int scrub;
+    float nextScrub;
     long sum;
     float nextFull;
 
@@ -72,128 +75,132 @@ public class DirtMap
     static int Now16 => (int)(Time.time * WetUnitsPerSecond) & 0xFFFF;
     static int Old16 => (Now16 - 3000) & 0xFFFF;   // "davno", da novo blato ne izgleda mokro
 
-    // pocetna prljavstina. coverage 0..1 = otprilike koliko parkinga je prljavo
-    public void Fill(float coverage)
+    // sum za mrlje, izracuna se jednom (spora Perlin funkcija), poslije se samo pomice i zrcali
+    const int Levels = 65536;
+    ushort[] noise;
+    void MakeNoise()
     {
+        noise = new ushort[W * H];
         float ox = Random.Range(0f, 500f), oy = Random.Range(0f, 500f);
-        float thr = Mathf.Lerp(0.72f, 0.28f, Mathf.Clamp01(coverage));
-        int old = Old16;
-        byte lo = (byte)(old & 255), hi = (byte)(old >> 8);
-        sum = 0;
         for (int y = 0; y < H; y++)
             for (int x = 0; x < W; x++)
             {
-                float n = Mathf.PerlinNoise(ox + x * 0.012f, oy + y * 0.012f) * 0.7f
-                        + Mathf.PerlinNoise(ox + x * 0.06f, oy + y * 0.06f) * 0.3f;
-                float t = Mathf.InverseLerp(thr - 0.07f, thr + 0.07f, n);
-                byte v = (byte)(t * 255f);
-                int i = (y * W + x) * 4;
-                mud[y * W + x] = v;
-                px[i] = v;
-                px[i + 1] = lo;
-                px[i + 2] = hi;
-                px[i + 3] = 0;
-                sum += v;
+                float n = Mathf.PerlinNoise(ox + x * 0.012f, oy + y * 0.012f) * 0.7f + Mathf.PerlinNoise(ox + x * 0.06f, oy + y * 0.06f) * 0.3f;
+                noise[y * W + x] = (ushort)(Mathf.Clamp01(n) * (Levels - 1));
             }
-        fullDirty = true;
-        Upload(true);
     }
 
-    // pocetna prljavstina: TOCNO "bytes" bajtova, u mrljama (sum), svaki piksel 0 ili barem MinVisible.
-    // ako je vise od jednog sloja, mrlje su deblje
-    public void FillExact(long bytes, float coverage = 0.75f)
+    // ovdje pocetno blato nikad ne ide (ispod auta koji stalno stoje, tamo se ne vidi)
+    bool[] blocked;
+    public void Block(Vector3 world, float radiusM)
     {
-        bytes = System.Math.Max(0, System.Math.Min(bytes, (long)W * H * MaxPerPixel));
-        float ox = Random.Range(0f, 500f), oy = Random.Range(0f, 500f);
-        var n = new float[W * H];
-        for (int y = 0; y < H; y++)
-            for (int x = 0; x < W; x++)
-                n[y * W + x] = Mathf.PerlinNoise(ox + x * 0.012f, oy + y * 0.012f) * 0.7f + Mathf.PerlinNoise(ox + x * 0.06f, oy + y * 0.06f) * 0.3f;
+        if (blocked == null) blocked = new bool[W * H];
+        if (!Rect(world, radiusM, out var c, out float r, out int x0, out int x1, out int y0, out int y1)) return;
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+                if ((x - c.x) * (x - c.x) + (y - c.y) * (y - c.y) < r * r) blocked[y * W + x] = true;
+    }
 
-        // jedan sloj: trazi prag. vise: prag za "coverage" pa trazi debljinu
+    // zrcaljeno ponavljanje: nema sava
+    static int[] Mirror(int n)
+    {
+        int off = Random.Range(0, n * 2);
+        var r = new int[n];
+        for (int i = 0; i < n; i++) { int k = (i + off) % (n * 2); r[i] = k < n ? k : 2 * n - 1 - k; }
+        return r;
+    }
+
+    // pocetna prljavstina: TOCNO "bytes" bajtova, u mrljama, svaki piksel 0 ili barem MinVisible.
+    // ako je vise od jednog sloja, mrlje su deblje. vraca bajtove koji nisu stali (uvijek >= 0; pozivalac ih stavi drugdje)
+    public long FillExact(long bytes, float coverage = 0.75f)
+    {
+        bytes = System.Math.Max(0, bytes);
+        if (noise == null) MakeNoise();
+        int[] mx = Mirror(W), my = Mirror(H);
+        var hist = new int[Levels];
+        for (int y = 0; y < H; y++)
+        {
+            int row = my[y] * W;
+            for (int x = 0, m = y * W; x < W; x++, m++) if (blocked == null || !blocked[m]) hist[noise[row + mx[x]]]++;
+        }
+        // jedan sloj: trazi prag. vise: prag za "coverage" pa trazi debljinu. racuna se iz histograma, ne iz cijele slike
         long full = (long)W * H * 255;
-        float thr = 0.5f, k = 1f;
-        if (bytes <= full * coverage)
+        float thr = 0.5f, k = 1f, lo = 0f, hi = 1f;
+        double goal = System.Math.Min((double)bytes, full * (double)coverage);
+        for (int it = 0; it < 22; it++) { thr = (lo + hi) / 2; if (Total(hist, thr, 1f) > goal) lo = thr; else hi = thr; }
+        if (bytes > goal)
         {
-            float lo = 0f, hi = 1f;
-            for (int it = 0; it < 22; it++) { thr = (lo + hi) / 2; if (Total(n, thr, 1f) > bytes) lo = thr; else hi = thr; }
-        }
-        else
-        {
-            thr = 0f;
-            float lo = 0f, hi = 1f;
-            for (int it = 0; it < 22; it++) { thr = (lo + hi) / 2; if (Total(n, thr, 1f) > full * coverage) lo = thr; else hi = thr; }
             float klo = 1f, khi = 257f;
-            for (int it = 0; it < 30; it++) { k = (klo + khi) / 2; if (Total(n, thr, k) > bytes) khi = k; else klo = k; }
+            for (int it = 0; it < 24; it++) { k = (klo + khi) / 2; if (Total(hist, thr, k) > bytes) khi = k; else klo = k; }
         }
+        var lut = new ushort[Levels];
+        for (int i = 0; i < Levels; i++) lut[i] = (ushort)Shape(i / (float)(Levels - 1), thr, k);
+
         int old = Old16;
         byte olo = (byte)(old & 255), ohi = (byte)(old >> 8);
         sum = 0;
-        for (int m = 0; m < W * H; m++)
+        System.Array.Clear(cellSum, 0, cellSum.Length);
+        for (int y = 0; y < H; y++)
         {
-            int v = Shape(n[m], thr, k);
-            Set(m, v);
-            px[m * 4 + 1] = olo; px[m * 4 + 2] = ohi;
-            sum += v;
-        }
-        // dotjeraj na tocan broj
-        long diff = bytes - sum;
-        int step = 7919, start = Random.Range(0, W * H), cap = k > 1.001f ? MaxPerPixel : 255;
-        for (int pass = 0; pass < 3 && diff != 0; pass++)
-            for (int j = 0, m = start; j < W * H && diff != 0; j++, m = (m + step) % (W * H))
+            int row = my[y] * W, cr = (y / C) * cw;
+            for (int x = 0, m = y * W, i = y * W * 4; x < W; x++, m++, i += 4)
             {
-                int v = mud[m];
-                if (diff > 0)
-                {
-                    if (pass == 0 && v == 0) continue;                               // prvo deblje postojece mrlje
-                    int room = (pass == 2 ? MaxPerPixel : cap) - v;
-                    if (room <= 0) continue;
-                    int add = (int)System.Math.Min(room, diff);
-                    if (v == 0 && add < MinVisible) continue;
-                    Set(m, v + add); sum += add; diff -= add;
-                }
-                else
-                {
-                    if (v == 0) continue;
-                    long need = -diff;
-                    int nv = v - (int)System.Math.Min(need, v);
-                    if (nv > 0 && nv < MinVisible) nv = pass == 0 ? MinVisible : (v > MinVisible ? MinVisible : v);
-                    if (nv == v && pass > 0 && need >= v) nv = 0;
-                    if (nv == v) continue;
-                    Set(m, nv); sum -= v - nv; diff += v - nv;
-                }
+                int v = blocked != null && blocked[m] ? 0 : lut[noise[row + mx[x]]];
+                mud[m] = (ushort)v;
+                px[i] = (byte)(v > 255 ? 255 : v);
+                px[i + 1] = olo; px[i + 2] = ohi;
+                px[i + 3] = Thick(v);
+                cellSum[cr + x / C] += v;
+                sum += v;
             }
-        // ostatak manji od MinVisible: skini jedan piksel pa vrati razliku na drugi
-        if (diff < 0)
-            for (int m = 0; m < W * H && diff < 0; m++)
-                if (mud[m] >= MinVisible && mud[m] <= MinVisible * 2 - 1)
-                {
-                    int v = mud[m]; Set(m, 0); sum -= v; diff += v;
-                }
-        if (diff > 0)
-            for (int m = 0; m < W * H && diff > 0; m++)
-                if (mud[m] >= MinVisible && mud[m] < MaxPerPixel)
-                {
-                    int add = (int)System.Math.Min(MaxPerPixel - mud[m], diff);
-                    Set(m, mud[m] + add); sum += add; diff -= add;
-                }
+        }
+        // dotjeraj na tocan broj, po nasumicnim pikselima da se ne vidi
+        long diff = bytes - sum;
+        int n = W * H, step = 7919, start = Random.Range(0, n), cap = k > 1.001f ? MaxPerPixel : 255;
+        while (Gcd(step, n) != 1) step += 2;
+        for (int pass = 0; pass < 2 && diff > 0; pass++)
+            for (int j = 0, m = start; j < n && diff > 0; j++, m = (m + step) % n)
+            {
+                int v = mud[m], room = (pass == 0 ? cap : MaxPerPixel) - v;
+                if (v == 0 || room <= 0) continue;
+                int add = (int)System.Math.Min(room, diff);
+                Set(m, v + add); sum += add; diff -= add;
+            }
+        for (int j = 0, m = start; j < n && diff < 0; j++, m = (m + step) % n)
+        {
+            int v = mud[m];
+            if (v == 0) continue;
+            // skini tocno koliko treba, a da piksel ostane vidljiv; inace cijeli (visak se vrati kao ostatak)
+            int nv = v + diff >= MinVisible ? (int)(v + diff) : 0;
+            Set(m, nv); sum += nv - v; diff += v - nv;
+        }
         fullDirty = true;
         Upload(true);
+        return System.Math.Max(0, bytes - sum);
     }
+
+    static int Gcd(int a, int b) { while (b != 0) { int t = a % b; a = b; b = t; } return a; }
 
     static int Shape(float n, float thr, float k)
     {
         float t = Mathf.Clamp01((n - thr) / 0.1f);
         int v = (int)(t * 255f * k);
-        if (v < MinVisible) return t > 0f && k > 1.001f && v > 0 ? MinVisible : (v < MinVisible ? 0 : v);
+        if (v < MinVisible) return v > 0 && k > 1.001f ? MinVisible : 0;
         return v > MaxPerPixel ? MaxPerPixel : v;
     }
 
-    static long Total(float[] n, float thr, float k)
+    static double Total(int[] hist, float thr, float k)
     {
-        long s = 0;
-        for (int m = 0; m < n.Length; m += 3) s += Shape(n[m], thr, k);
-        return s * 3;
+        double s = 0;
+        for (int i = (int)(Mathf.Clamp01(thr) * (Levels - 1)); i < Levels; i++)
+            if (hist[i] > 0) s += hist[i] * (double)Shape(i / (float)(Levels - 1), thr, k);
+        return s;
+    }
+
+    static byte Thick(int v)                              // ~43 sloja = najtamnije
+    {
+        int t = v > 255 ? (v - 255) / 6 : 0;
+        return (byte)(t > 255 ? 255 : t);
     }
 
     // sitni ostatak (manji od jedne mrlje) doda na vec prljave piksele blizu tocke, pa bilo gdje. vraca koliko je stalo
@@ -238,7 +245,8 @@ public class DirtMap
     {
         into.Clear();
         if (sum == 0) return;
-        var used = new bool[cellSum.Length];
+        if (usedCells == null) usedCells = new bool[cellSum.Length]; else System.Array.Clear(usedCells, 0, usedCells.Length);
+        var used = usedCells;
         for (int k = 0; k < max; k++)
         {
             int best = -1; long bv = 0;
@@ -260,6 +268,17 @@ public class DirtMap
         }
     }
 
+    // sum za rub mrlje, izracunat jednom (256 x 256, zrcaljen da nema sava): Perlin za svaki piksel je kocio kad padne kamion blata
+    static float[] splatNoise;
+    static float[] SplatNoise()
+    {
+        if (splatNoise != null) return splatNoise;
+        splatNoise = new float[256 * 256];
+        for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++) splatNoise[y << 8 | x] = Mathf.PerlinNoise(x * 0.15f + 3.3f, y * 0.15f + 7.7f);
+        return splatNoise;
+    }
+    static int M256(int i) { i &= 511; return i < 256 ? i : 511 - i; }
+
     // dodaje blato s mekim, nepravilnim rubom, ali najvise "budget" bajtova (zadnji piksel se odsijece).
     // vraca TOCNO koliko je bajtova dodano. 255 bajtova = 1 na brojacu
     // cap: do koliko smije narasti piksel (255 = jedan sloj; vise = deblje blato kad je sve vec puno)
@@ -268,7 +287,8 @@ public class DirtMap
         if (budget <= 0) return 0;
         if (!Rect(world, radiusM, out var c, out float r, out int x0, out int x1, out int y0, out int y1)) return 0;
         long before = sum;
-        float seed = Random.Range(0f, 100f);
+        var nt = SplatNoise();
+        int sx = Random.Range(0, 512), sy = Random.Range(0, 512);
         float inv = 1f / r;
         int old = Old16;
         byte lo = (byte)(old & 255), hi = (byte)(old >> 8);
@@ -280,7 +300,7 @@ public class DirtMap
                 float dx = (x - c.x) * inv;
                 float d2 = dx * dx + dy * dy;
                 if (d2 >= 1f) continue;
-                float f = (1f - d2) * (1f - roughness * Mathf.PerlinNoise(seed + x * 0.15f, seed + y * 0.15f));
+                float f = (1f - d2) * (1f - roughness * nt[M256(y + sy) << 8 | M256(x + sx)]);
                 int dv = (int)(amount * f + 0.5f);
                 if (dv <= 0) continue;
                 int m = y * W + x, i = m * 4;
@@ -366,8 +386,7 @@ public class DirtMap
         mud[m] = (ushort)v;
         int i = m * 4;
         px[i] = (byte)(v > 255 ? 255 : v);
-        int thick = v > 255 ? (v - 255) / 6 : 0;          // ~43 sloja = najtamnije
-        px[i + 3] = (byte)(thick > 255 ? 255 : thick);
+        px[i + 3] = Thick(v);
     }
 
     // pravokutnik piksela oko kruga. false ako je cijeli izvan parkinga
@@ -392,11 +411,25 @@ public class DirtMap
             }
     }
 
-    // ostavljeno zbog starog koda: susenje sad radi shader
-    public void Dry() { }
+    // vrijeme pranja ima 16 bita (krug ~1.8 h): bez ovoga bi staro oprano mjesto opet zasjalo kao mokro.
+    // komad po komad: sve sto je starije od 5 min dobije "davno". cijela mapa se obide za manje od pola sata
+    void Scrub()
+    {
+        if (Time.time < nextScrub) return;
+        nextScrub = Time.time + 1500f / (tilesX * tilesY);
+        scrub = (scrub + 1) % (tilesX * tilesY);
+        int x0 = (scrub % tilesX) * T, y0 = (scrub / tilesX) * T, x1 = Mathf.Min(W, x0 + T), y1 = Mathf.Min(H, y0 + T);
+        int now = Now16, old = Old16;
+        byte lo = (byte)(old & 255), hi = (byte)(old >> 8);
+        for (int y = y0; y < y1; y++)
+            for (int i = (y * W + x0) * 4, e = (y * W + x1) * 4; i < e; i += 4)
+                if (((now - (px[i + 1] | px[i + 2] << 8)) & 0xFFFF) > 3000) { px[i + 1] = lo; px[i + 2] = hi; }
+        if (!dirtyTile[scrub]) { dirtyTile[scrub] = true; dirtyQueue.Enqueue(scrub); }
+    }
 
     public void Upload(bool force = false)
     {
+        Scrub();
         if (fullDirty || !canCopy)
         {
             if (!fullDirty && dirtyQueue.Count == 0) return;

@@ -254,12 +254,15 @@ public class Walls : MonoBehaviour
         float u0 = NearestU(near, out _);
         var wp = PointAt(u0, 1.2f);
         if (mudFx != null) Fx.Burst(mudFx, wp + NormalAt(u0) * 0.4f, 25, 3f, 2.5f);
-        for (int k = 0; k < 160 && budget > 0; k++)
+        int miss = 0;
+        for (int k = 0; k < 160 && budget > 0 && miss < 12; k++)
         {
             float spread = Mathf.Lerp(2f, 14f, k / 160f);
             float u = Mathf.Repeat(u0 + Random.Range(-spread, spread), Length);
             float h = Mathf.Clamp(Height * Mathf.Pow(Random.value, 1.6f), 0.15f, Height - 0.15f);   // vise dolje
-            budget -= Map.Splat(MapPos(u, h), Random.Range(0.6f, 1.4f), 600f, 0.55f, budget);
+            long got = Map.Splat(MapPos(u, h), Random.Range(0.6f, 1.4f), 600f, 0.55f, budget);
+            miss = got < 5 * DirtMap.Unit ? miss + 1 : 0;
+            budget -= got;
         }
         // zid je pun jednog sloja: deblje
         for (int k = 0; k < 300 && budget > 0; k++)
@@ -272,7 +275,7 @@ public class Walls : MonoBehaviour
     }
 
     // novi dan: TOCNO "units" na zidu, u mrljama
-    public void Fill(long units) => Map.FillExact(units * DirtMap.Unit, 0.8f);
+    public long Fill(long units) => Map.FillExact(units * DirtMap.Unit, 0.8f);
 
     // za strelice "jos ovdje": prljava mjesta na zidu, u svijetu
     public void DirtySpots(List<Vector3> into, int max)

@@ -40,9 +40,25 @@ public static class Controls
             case 4: return K.digit4Key.wasPressedThisFrame;
             case 5: return K.digit5Key.wasPressedThisFrame;
             case 6: return K.digit6Key.wasPressedThisFrame;
+            case 7: return K.digit7Key.wasPressedThisFrame;
+            case 8: return K.digit8Key.wasPressedThisFrame;
+            case 9: return K.digit9Key.wasPressedThisFrame;
+            case 0: return K.digit0Key.wasPressedThisFrame;
         }
         return false;
     }
+
+    // tipkanje u meniju igre. projekt koristi samo novi Input System, a tada OnGUI ne dobije tipke
+    public static event System.Action<char> Typed;
+    static Keyboard hooked;
+    static void Fwd(char c) => Typed?.Invoke(c);
+    public static void Listen(bool on)
+    {
+        if (hooked != null) { hooked.onTextInput -= Fwd; hooked = null; }
+        if (on && K != null) { hooked = K; hooked.onTextInput += Fwd; }
+    }
+    public static bool Backspace => K != null && K.backspaceKey.wasPressedThisFrame;
+    public static bool Enter => K != null && (K.enterKey.wasPressedThisFrame || K.numpadEnterKey.wasPressedThisFrame);
 #else
     public static Vector2 Look => new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")) * 10f;
     public static bool Fire => Input.GetMouseButton(0);
@@ -53,5 +69,10 @@ public static class Controls
     public static bool TestWin => Input.GetKeyDown(KeyCode.F5);
     public static Vector2 Move => new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
     public static bool Digit(int n) => Input.GetKeyDown(KeyCode.Alpha0 + n);
+
+    public static event System.Action<char> Typed;
+    public static void Listen(bool on) { if (on && false) Typed?.Invoke(' '); }
+    public static bool Backspace => Input.GetKeyDown(KeyCode.Backspace);
+    public static bool Enter => Input.GetKeyDown(KeyCode.Return);
 #endif
 }

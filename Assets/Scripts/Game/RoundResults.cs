@@ -16,7 +16,8 @@ public class RoundResults : MonoBehaviour
         public bool showWins;
     }
 
-    const float W = 1920f, H = 1080f;
+    // polozeno 1920x1080, uspravno (TikTok) 1080x1920: poseban raspored, ne umanjena slika
+    float W = 1920f, H = 1080f;
     static readonly Color Green = new Color(0.275f, 1f, 0.416f);
     static readonly Color Red = new Color(1f, 0.314f, 0.314f);
     static readonly Color Gold = new Color(1f, 0.847f, 0.29f);
@@ -83,7 +84,8 @@ public class RoundResults : MonoBehaviour
         GUI.matrix = Matrix4x4.identity;
         Hud.Box(new Rect(0, 0, Screen.width, Screen.height), new Color(0.024f, 0.047f, 0.031f, 0.62f * fade));
 
-        // dizajn 1920x1080, centriran i smanjen da stane
+        bool tall = Screen.height > Screen.width * 1.05f;
+        W = tall ? 1080f : 1920f; H = tall ? 1920f : 1080f;
         float s = Mathf.Min(Screen.width / W, Screen.height / H);
         float ox = (Screen.width / s - W) / 2f, oy = (Screen.height / s - H) / 2f;
         float pop = t < 0.3f ? Mathf.Lerp(0.85f, 1f, EaseOut(t / 0.3f)) : 1f;
@@ -91,6 +93,8 @@ public class RoundResults : MonoBehaviour
                    * Matrix4x4.Scale(new Vector3(s * pop, s * pop, 1))
                    * Matrix4x4.Translate(new Vector3(-W / 2f, -H / 2f, 0));
         var old = GUI.color;
+
+        if (tall) { Tall(t, fade); GUI.color = old; GUI.matrix = Matrix4x4.identity; return; }
 
         // naslov
         center.fontSize = 132;
@@ -111,32 +115,61 @@ public class RoundResults : MonoBehaviour
         Stat(ref y, "CHAT CLEANED", DirtCounter.Fmt((long)(data.chatCleaned * k)), Green, fade, data.showWins);
         if (data.showWins) Stat(ref y, "WINS", data.winsText ?? data.wins.ToString(), Gold, fade, true);
 
-        // odbrojavanje do novog dana
-        float total = Mathf.Max(0.01f, until - shownAt);
-        int left_ = Mathf.CeilToInt(Left);
-        center.fontSize = 44;
-        Hud.Outlined(new Rect(0, 905, W, 60), "NEW DAY IN " + left_, center, Color.white, fade, 3f);
-        var bar = new Rect(W / 2f - 280, 980, 560, 18);
-        Round(bar, new Color(1, 1, 1, 0.18f * fade), 9f);
-        float done = Mathf.Clamp01((Time.time - shownAt) / total);
-        if (done > 0.03f) Round(new Rect(bar.x, bar.y, bar.width * done, bar.height), new Color(Green.r, Green.g, Green.b, fade), 9f);
+        NewDay(905f, fade);
 
         GUI.color = old;
         GUI.matrix = Matrix4x4.identity;
     }
 
+    // uspravno: naslov, brojke 2x2, pa dvije liste jedna ispod druge preko cijele sirine
+    void Tall(float t, float fade)
+    {
+        center.fontSize = 128;
+        Hud.Fit("PARKING CLEAN!", center, 980f);
+        Hud.Outlined(new Rect(0, 90, W, 150), "PARKING CLEAN!", center, Green, fade, 6f);
+        center.fontSize = 46;
+        int m = Mathf.FloorToInt(data.seconds / 60f), sec = Mathf.FloorToInt(data.seconds % 60f);
+        Hud.Outlined(new Rect(0, 236, W, 56), "ROUND " + data.round + "  ·  " + m + ":" + sec.ToString("00"), center, Color.white, fade, 3f);
+        float k = Count(t, 0.4f);
+        Box(new Rect(60, 316, 470, 124), "DIRT ADDED", DirtCounter.Fmt((long)(data.dirtAdded * k)), Red, fade);
+        Box(new Rect(550, 316, 470, 124), "YOU CLEANED", DirtCounter.Fmt((long)(data.youCleaned * k)), Color.white, fade);
+        Box(new Rect(data.showWins ? 60 : 305, 456, 470, 124), "CHAT CLEANED", DirtCounter.Fmt((long)(data.chatCleaned * k)), Green, fade);
+        if (data.showWins) Box(new Rect(550, 456, 470, 124), "WINS", data.winsText ?? data.wins.ToString(), Gold, fade);
+        List(new Rect(60, 606, 960, 550), "TOP HELPERS", data.helpers, Green, new Color(0.03f, 0.08f, 0.043f, 0.85f), false, t, fade);
+        List(new Rect(60, 1176, 960, 550), "TOP DIRTY", data.dirty, Red, new Color(0.1f, 0.03f, 0.03f, 0.85f), false, t, fade, "+");
+        NewDay(1750f, fade);
+    }
+
+    void NewDay(float y, float fade)
+    {
+        // odbrojavanje do novog dana
+        float total = Mathf.Max(0.01f, until - shownAt);
+        int left_ = Mathf.CeilToInt(Left);
+        center.fontSize = 44;
+        Hud.Outlined(new Rect(0, y, W, 60), "NEW DAY IN " + left_, center, Color.white, fade, 3f);
+        var bar = new Rect(W / 2f - 280, y + 75, 560, 18);
+        Round(bar, new Color(1, 1, 1, 0.18f * fade), 9f);
+        float done = Mathf.Clamp01((Time.time - shownAt) / total);
+        if (done > 0.03f) Round(new Rect(bar.x, bar.y, bar.width * done, bar.height), new Color(Green.r, Green.g, Green.b, fade), 9f);
+    }
+
     void Stat(ref float y, string label, string value, Color c, float a, bool four)
     {
-        var r = new Rect(790, y, 340, 128);
+        Box(new Rect(790, y, 340, 128), label, value, c, a);
+        y += 150f;
+    }
+
+    void Box(Rect r, string label, string value, Color c, float a)
+    {
         Round(r, new Color(0.03f, 0.047f, 0.04f, 0.82f * a), 22f);
         small.fontSize = 28;
         Hud.Outlined(new Rect(r.x, r.y + 12, r.width, 38), label, small, new Color(0.81f, 0.85f, 0.82f), a, 0f);
         center.fontSize = 52;
+        Hud.Fit(value, center, r.width - 24f);
         Hud.Outlined(new Rect(r.x, r.y + 52, r.width, 64), value, center, c, a, 3f);
-        y += 150f;
     }
 
-    void List(Rect r, string title, List<KeyValuePair<string, long>> rows, Color accent, Color bg, bool mirror, float t, float a)
+    void List(Rect r, string title, List<KeyValuePair<string, long>> rows, Color accent, Color bg, bool mirror, float t, float a, string sign = null)
     {
         Round(r, new Color(bg.r, bg.g, bg.b, bg.a * a), 28f);
         GUI.DrawTexture(r, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, new Color(accent.r, accent.g, accent.b, a), 4f, 28f);
@@ -164,7 +197,7 @@ public class RoundResults : MonoBehaviour
 
             Color rc = i == 0 ? Gold : i == 1 ? Silver : i == 2 ? Bronze : Grey;
             string name = rows[i].Key;
-            string amt = (mirror ? "+" : "−") + DirtCounter.Fmt((long)(rows[i].Value * Count(t, 0.5f + i * 0.12f)));
+            string amt = (sign ?? (mirror ? "+" : "−")) + DirtCounter.Fmt((long)(rows[i].Value * Count(t, 0.5f + i * 0.12f)));
 
             float rankX = mirror ? r.xMax - 32 - 44 : r.x + 32;
             float picX = mirror ? rankX - 18 - 64 : rankX + 44 + 18;
@@ -191,19 +224,22 @@ public class RoundResults : MonoBehaviour
 
             if (i == 0) Crown(new Rect(pic.x + 2, pic.y - 44, 60, 42), accent, ra);
 
-            float nameL = mirror ? r.x + 32 + 230 : picX + 64 + 18;
-            float nameR = mirror ? picX - 18 : r.xMax - 32 - 230;
+            var amtSt = mirror ? left : right;
+            amtSt.fontSize = 40;
+            string full = (sign ?? (mirror ? "+" : "−")) + DirtCounter.Fmt(rows[i].Value);
+            float aw = Mathf.Max(150f, Hud.Width(full, amtSt)) + 20f;       // ime dobije sav prostor koji broj ne treba
+            float nameL = mirror ? r.x + 32 + aw : picX + 64 + 18;
+            float nameR = mirror ? picX - 18 : r.xMax - 32 - aw;
             var nameSt = mirror ? right : left;
             nameSt.fontSize = 36;
-            Hud.Outlined(new Rect(nameL + slide, y, nameR - nameL, 84), Fit(name, 14), nameSt, Color.white, ra, 2.5f);
+            Hud.Fit(name, nameSt, nameR - nameL);
+            Hud.Outlined(new Rect(nameL + slide, y, nameR - nameL, 84), name, nameSt, Color.white, ra, 2.5f);
 
-            var amtSt = mirror ? left : right;
+            amtSt = mirror ? left : right;
             amtSt.fontSize = 40;
             Hud.Outlined(new Rect(r.x + 32 + slide, y, r.width - 64, 84), amt, amtSt, accent, ra, 3f);
         }
     }
-
-    static string Fit(string s, int n) => s.Length <= n ? s : s.Substring(0, n - 1) + "…";
 
     static float EaseOut(float x) => 1f - (1f - x) * (1f - x) * (1f - x);
 

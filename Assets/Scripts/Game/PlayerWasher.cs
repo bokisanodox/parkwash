@@ -19,10 +19,12 @@ public class PlayerWasher : MonoBehaviour
     ParticleSystem flakes, foam;
     float mudLevel;          // 0..1: koliko upravo skidas blato (zvuk, trzaj)
     bool mudThisFrame;
-    float yaw, pitch = 12f, cleaned, nextReport, shake, recoil;
+    double cleaned;
+    // sitni ostatak koji se sam pocisti (StallShine) ide istim putem kao pranje
+    public void AddCleaned(double units) => cleaned += units;
+    float yaw, pitch = 12f, nextReport, shake, recoil;
     bool wasOnGround;
     Vector3 lastHit;
-    GUIStyle hint;
 
     public void Init(ParkingGame g)
     {
@@ -299,9 +301,9 @@ public class PlayerWasher : MonoBehaviour
                 if (turbo) r *= Mathf.Clamp(game.Settings.turbo_width, 100f, 500f) / 100f;
                 long bytes = wasOnGround ? game.Dirt.WashLine(lastHit, end, r, WashBudget) : game.Dirt.Wash(end, r, 1f, WashBudget);
                 bank -= bytes;
-                float got = bytes / (float)DirtMap.Unit;
-                got += game.BlastTrash(end, transform.position);
-                cleaned += got;
+                float trashGot = game.BlastTrash(end, transform.position);
+                float got = bytes / (float)DirtMap.Unit + trashGot;
+                cleaned += bytes / (double)DirtMap.Unit + trashGot;
                 lastHit = end;
 
                 var back = (transform.position - end);
@@ -319,7 +321,7 @@ public class PlayerWasher : MonoBehaviour
                 if (turbo) r *= Mathf.Clamp(game.Settings.turbo_width, 100f, 500f) / 100f;
                 long wb = game.WallsRef.Wash(end, r, lastWallHit, wasOnWall, WashBudget);
                 bank -= wb;
-                cleaned += wb / (float)DirtMap.Unit;
+                cleaned += wb / (double)DirtMap.Unit;
                 lastWallHit = end;
                 Impact(end, wh.normal, wh.normal, turbo, wb > 0);
                 if (wb > 0) Flakes(end, wh.normal, wh.normal, wb / (float)DirtMap.Unit);
@@ -337,7 +339,7 @@ public class PlayerWasher : MonoBehaviour
                 if (turbo) r *= Mathf.Clamp(game.Settings.turbo_width, 100f, 500f) / 100f;
                 long cb = carHit.Wash(end, r, WashBudget);
                 bank -= cb;
-                cleaned += cb / (float)DirtMap.Unit;
+                cleaned += cb / (double)DirtMap.Unit;
                 Impact(end, ch.normal, ch.normal, turbo, cb > 0);
                 if (cb > 0) Flakes(end, ch.normal, ch.normal, cb / (float)DirtMap.Unit);
                 Foam(end, ch.normal);
@@ -350,11 +352,12 @@ public class PlayerWasher : MonoBehaviour
         if (Time.time > nextReport)
         {
             nextReport = Time.time + 0.4f;
-            if (cleaned >= 1f) game.Counter.Cleaned("", cleaned);
+            long whole = (long)cleaned;      // ostatak ispod 1 se prenosi, nista se ne gubi
+            if (whole > 0) game.Counter.Cleaned("", whole);
             int sec = (int)Time.time % 60;
             if (sec != secIndex) { secIndex = sec; perSecond[sec] = 0; }
-            perSecond[sec] += cleaned;
-            cleaned = 0;
+            perSecond[sec] += whole;
+            cleaned -= whole;
         }
     }
 
@@ -479,15 +482,14 @@ public class PlayerWasher : MonoBehaviour
     void OnGUI()
     {
         if (Event.current.type != EventType.Repaint) return;
+        // nisan samo dok stvarno peres ("click to play" pise u kutu, vidi DirtCounter)
+        if (Frozen || PauseMenu.IsOpen || game.WinBusy || Cursor.lockState != CursorLockMode.Locked) return;
         GUI.matrix = Matrix4x4.identity;
         var c = new Vector2(Screen.width / 2f, Screen.height / 2f);
-        GUI.color = new Color(1, 1, 1, 0.85f);
+        GUI.color = new Color(0, 0, 0, 0.5f);
+        GUI.DrawTexture(new Rect(c.x - 4, c.y - 4, 8, 8), Texture2D.whiteTexture);
+        GUI.color = new Color(1, 1, 1, 0.9f);
         GUI.DrawTexture(new Rect(c.x - 3, c.y - 3, 6, 6), Texture2D.whiteTexture);
         GUI.color = Color.white;
-        if (Cursor.lockState != CursorLockMode.Locked && !PauseMenu.IsOpen)
-        {
-            if (hint == null) hint = new GUIStyle(GUI.skin.label) { fontSize = 24, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-            GUI.Label(new Rect(c.x - 200, c.y + 30, 400, 40), "click to play", hint);
-        }
     }
 }
